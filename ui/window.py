@@ -159,8 +159,29 @@ class Backdrop(QWidget):
 class ContentSheet(QWidget):
     """Большая стеклянная пластина под рабочей областью."""
 
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self._bg: QPixmap | None = None
+        self._bg_for = QSize()
+
+    def resizeEvent(self, event) -> None:
+        self._bg = None
+        super().resizeEvent(event)
+
     def paintEvent(self, event) -> None:
+        if self._bg is None or self._bg_for != self.size():
+            pixmap = QPixmap(self.size())
+            pixmap.fill(Qt.GlobalColor.transparent)
+            painter = QPainter(pixmap)
+            painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
+            self._paint_sheet(painter)
+            painter.end()
+            self._bg = pixmap
+            self._bg_for = self.size()
         painter = QPainter(self)
+        painter.drawPixmap(0, 0, self._bg)
+
+    def _paint_sheet(self, painter: QPainter) -> None:
         painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
         rect = QRectF(self.rect()).adjusted(0.5, 0.5, -0.5, -0.5)
         path = rounded_path(rect, 22)
@@ -190,7 +211,6 @@ class ContentSheet(QWidget):
         frame.setColorAt(1.0, QColor(168, 148, 255, 34))
         painter.setPen(QPen(QBrush(frame), 1.0))
         painter.drawPath(path)
-        painter.end()
 
 
 class TitleBar(QWidget):
@@ -776,9 +796,13 @@ class MainWindow(QMainWindow):
         self._shown(page)
 
     def _shown(self, page: QWidget) -> None:
+        """Сначала показываем страницу, работу с данными делаем следом.
+
+        Так переключение вкладок не подвисает: кадр рисуется сразу.
+        """
         hook = getattr(page, "on_show", None)
         if callable(hook):
-            hook()
+            QTimer.singleShot(0, hook)
 
     def on_scan_finished(self) -> None:
         stats = self.controller.stats()

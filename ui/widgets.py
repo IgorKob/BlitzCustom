@@ -131,8 +131,39 @@ def paint_gradient_text(painter: QPainter, rect: QRectF, text: str, font: QFont,
 # --------------------------------------------------------------------------
 # иконки (рисуются векторно, без внешних файлов)
 # --------------------------------------------------------------------------
+_ICON_CACHE: dict[tuple, QPixmap] = {}
+
+
+def _icon_pixmap(kind: str, size, color: QColor, stroke: float) -> QPixmap | None:
+    """Кэш иконок: векторная отрисовка на каждый кадр — дорого."""
+    key = (kind, int(size.width()), int(size.height()),
+           color.rgb(), color.alpha(), round(stroke, 2))
+    cached = _ICON_CACHE.get(key)
+    if cached is not None:
+        return cached
+    if len(_ICON_CACHE) > 220:
+        _ICON_CACHE.clear()
+    pixmap = QPixmap(int(size.width()) or 1, int(size.height()) or 1)
+    pixmap.fill(Qt.GlobalColor.transparent)
+    painter = QPainter(pixmap)
+    painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
+    _draw_icon_paths(painter, kind, QRectF(0, 0, size.width(), size.height()),
+                     color, stroke)
+    painter.end()
+    _ICON_CACHE[key] = pixmap
+    return pixmap
+
+
 def draw_icon(painter: QPainter, kind: str, rect: QRectF, color: QColor,
               width: float = 1.6) -> None:
+    """Рисует иконку из кэша: без повторной векторной отрисовки."""
+    pixmap = _icon_pixmap(kind, rect.size(), color, width)
+    if pixmap is not None:
+        painter.drawPixmap(rect.topLeft(), pixmap)
+
+
+def _draw_icon_paths(painter: QPainter, kind: str, rect: QRectF, color: QColor,
+                     width: float = 1.6) -> None:
     painter.save()
     painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
     pen = QPen(color, width)
