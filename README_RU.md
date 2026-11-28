@@ -1,4 +1,4 @@
-# Blitz Loading Changer v0.3
+# BlitzCustom v0.3
 
 Приложение для замены загрузочных экранов карт **Tanks Blitz (Lesta)** в классическом
 режиме 7×7. Реализовано по ТЗ `TZ_Blitz_Loading_Changer_v0.3`.

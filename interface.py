@@ -1,4 +1,4 @@
-"""Графический интерфейс Blitz Loading Changer v0.3 (tkinter)."""
+"""Графический интерфейс BlitzCustom v0.3 (tkinter)."""
 from __future__ import annotations
 
 import os
@@ -176,7 +176,7 @@ class BlitzApp:
         title_box.pack(side="left")
         tk.Label(title_box, text="BLITZ", bg=BG, fg=ACCENT,
                  font=("Segoe UI Black", 24)).pack(side="left")
-        tk.Label(title_box, text=" LOADING CHANGER", bg=BG, fg=TEXT,
+        tk.Label(title_box, text=" BLITZCUSTOM", bg=BG, fg=TEXT,
                  font=("Segoe UI Semibold", 18)).pack(side="left", pady=(5, 0))
         tk.Label(title_box, text=f" v{APP_VERSION}", bg=BG, fg=MUTED,
                  font=("Segoe UI", 9, "bold")).pack(side="left", pady=(12, 0))
