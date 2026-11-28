@@ -327,6 +327,7 @@ NAV_ITEMS = [
     ("sounds", "Звуки", "play"),
     ("other", "Прочие", "image"),
     ("backups", "Резервные копии", "clock"),
+    ("logs", "Журнал", "clock"),
     ("settings", "Настройки", "gear"),
     ("about", "О программе", "info"),
 ]
@@ -591,6 +592,7 @@ class MainWindow(QMainWindow):
         from .pages.category import CategoryPage
         from .pages.home import HomePage
         from .pages.maps import MapsPage
+        from .pages.logs import LogsPage
         from .pages.settings import SettingsPage
 
         self.pages["home"] = HomePage(self.controller, self)
@@ -624,6 +626,7 @@ class MainWindow(QMainWindow):
             subtitle="Скачанные фоны профиля из кэша игры — их иконки видно в хранилище",
             icon="spark")
         self.pages["backups"] = BackupsPage(self.controller, self)
+        self.pages["logs"] = LogsPage(self.controller, self)
         self.pages["settings"] = SettingsPage(self.controller, self)
         self.pages["about"] = AboutPage(self.controller, self)
 
