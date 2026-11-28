@@ -175,5 +175,12 @@ class GameLauncher(QWidget):
         self.restore_window()
 
     def _on_error(self, _error) -> None:
+        """Не удалось запустить exe — пробуем через Steam."""
         self.closed.emit()
         self.restore_window()
+        try:
+            from PySide6.QtCore import QUrl
+            from PySide6.QtGui import QDesktopServices
+            QDesktopServices.openUrl(QUrl("steam://rungameid/444200"))
+        except Exception:
+            pass

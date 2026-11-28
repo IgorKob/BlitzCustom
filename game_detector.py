@@ -65,6 +65,43 @@ def _read_version(root: Path) -> str:
         return ""
 
 
+def find_game_exe(root: Path) -> Path | None:
+    """Ищет исполняемый файл игры в папке и рядом с ней.
+
+    Сборки бывают разные: Lesta Game Center, Steam, переносные. Поэтому
+    смотрим не только корень, но и вложенные папки на пару уровней.
+    """
+    names = {"tanksblitz.exe", "tanks_blitz.exe", "tanksblitz64.exe"}
+    candidates: list[Path] = []
+
+    def scan(folder: Path, depth: int) -> None:
+        try:
+            entries = list(folder.iterdir())
+        except OSError:
+            return
+        for entry in entries:
+            try:
+                if entry.is_file() and entry.name.lower() in names:
+                    candidates.append(entry)
+                elif entry.is_dir() and depth > 0:
+                    scan(entry, depth - 1)
+            except OSError:
+                continue
+
+    scan(root, 2)
+    if candidates:
+        return candidates[0]
+    # запасной вариант: любой exe, в имени которого есть и «tank», и «blitz»
+    try:
+        for entry in root.iterdir():
+            low = entry.name.lower()
+            if entry.is_file() and low.endswith(".exe") and "tank" in low and "blitz" in low:
+                return entry
+    except OSError:
+        pass
+    return None
+
+
 def validate_game_root(root: str | Path) -> GameInfo | None:
     """Проверяет, что папка действительно содержит установленную Tanks Blitz."""
     try:
@@ -74,14 +111,7 @@ def validate_game_root(root: str | Path) -> GameInfo | None:
     if not root.is_dir():
         return None
 
-    exe = None
-    try:
-        for entry in root.iterdir():
-            if entry.is_file() and entry.name.lower() == EXE_NAME:
-                exe = entry
-                break
-    except OSError:
-        return None
+    exe = find_game_exe(root)
     if exe is None:
         return None
 

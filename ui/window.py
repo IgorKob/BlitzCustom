@@ -697,15 +697,28 @@ class MainWindow(QMainWindow):
     def play_game(self) -> None:
         """Заставка, запуск игры и возврат окна после выхода."""
         game = self.controller.game
-        if game is None or not game.found or game.exe is None or not game.exe.is_file():
+        if game is None or game.root is None:
             self.show_toast("Игра не найдена — укажите папку в настройках.", "error")
             return
+        exe = getattr(game, "exe", None)
+        if exe is None or not Path(exe).is_file():
+            # исполняемого файла нет, но папка игры известна: пробуем Steam
+            from PySide6.QtCore import QUrl
+            from PySide6.QtGui import QDesktopServices
+            from game_detector import find_game_exe
+            found = find_game_exe(Path(game.root))
+            if found is not None:
+                exe = found
+            else:
+                QDesktopServices.openUrl(QUrl("steam://rungameid/444200"))
+                self.show_toast("Запускаю игру через Steam.", "info")
+                return
         image = self._custom_asset("splash_image")
         sound = self._custom_asset("splash_sound")
         if sound is None:
             default = assets_dir() / "launch.wav"
             sound = default if default.is_file() else None
-        if not self.launcher.launch(game.exe, image=image, sound=sound):
+        if not self.launcher.launch(Path(exe), image=image, sound=sound):
             self.show_toast("Игра уже запущена.", "info")
 
     def navigate(self, key: str) -> None:
