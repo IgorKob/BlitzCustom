@@ -595,9 +595,8 @@ class GameTile(QWidget):
 
         layout.addWidget(self.footer, 0)
 
-        self.blur = QGraphicsBlurEffect(self)
-        self.blur.setBlurRadius(14)
-        game.setGraphicsEffect(self.blur)
+        self._snapshot = None
+        self._snapshot_for = None
 
         self.play_button = QPushButton("Поиграть", self)
         self.play_button.setCursor(Qt.CursorShape.PointingHandCursor)
@@ -644,8 +643,46 @@ class GameTile(QWidget):
         if self.speed_label is not None:
             self.speed_label.setText(f"{speed:.1f}×")
 
+    def showEvent(self, event) -> None:
+        super().showEvent(event)
+        if not self.game.running and self._snapshot is None:
+            QTimer.singleShot(0, self._refresh_snapshot)
+
+    def _refresh_snapshot(self) -> None:
+        """Готовит размытый снимок поля: дешевле, чем эффект размытия Qt."""
+        if self.game.isVisible():
+            pixmap = self.game.grab()
+        else:
+            self.game.show()
+            pixmap = self.game.grab()
+            self.game.hide()
+        if pixmap.isNull():
+            self._snapshot = None
+            return
+        small = pixmap.scaled(max(1, pixmap.width() // 12),
+                              max(1, pixmap.height() // 12),
+                              Qt.AspectRatioMode.IgnoreAspectRatio,
+                              Qt.TransformationMode.SmoothTransformation)
+        self._snapshot = small.scaled(pixmap.size(),
+                                      Qt.AspectRatioMode.IgnoreAspectRatio,
+                                      Qt.TransformationMode.SmoothTransformation)
+        self._snapshot_for = self.size()
+
+    def paintEvent(self, event) -> None:
+        super().paintEvent(event)
+        if self.game.running:
+            return
+        if self._snapshot is None or self._snapshot_for != self.size():
+            self._refresh_snapshot()
+        if self._snapshot is not None:
+            painter = QPainter(self)
+            pos = self.game.pos()
+            painter.drawPixmap(pos, self._snapshot)
+            painter.end()
+
     def resizeEvent(self, event) -> None:
         super().resizeEvent(event)
+        self._snapshot = None
         area_height = self.height() - self.footer.height() - 6
         self.play_button.move((self.width() - self.play_button.width()) // 2,
                               (area_height - self.play_button.height()) // 2)
@@ -661,7 +698,7 @@ class GameTile(QWidget):
     def _start(self) -> None:
         stop_others(self)
         self.play_button.hide()
-        self.blur.setEnabled(False)
+        self.game.show()
         self.stop_button.show()
         self.restart_button.show()
         self.game.start()
@@ -674,6 +711,8 @@ class GameTile(QWidget):
         self.game.stop()
         self.stop_button.hide()
         self.restart_button.hide()
-        self.blur.setEnabled(True)
+        self._snapshot = None
+        self.game.hide()
         self.play_button.show()
         self.play_button.raise_()
+        self.update()

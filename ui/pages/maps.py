@@ -227,16 +227,26 @@ class MapsPage(Page):
 
         visible = [item for item in self.controller.maps if self._matches(item)]
         columns = 3
-        for index, entry in enumerate(visible):
-            card = MapCard(self, entry)
-            card.refresh()
-            self.grid.addWidget(card, index // columns, index % columns)
-            self.cards[entry["code"]] = card
+        # карточки создаём порциями, чтобы переключение вкладки не подвисало
+        pending = list(visible)
+
+        def add_batch() -> None:
+            for entry in pending[:4]:
+                index = len(self.cards)
+                card = MapCard(self, entry)
+                self.grid.addWidget(card, index // columns, index % columns)
+                self.cards[entry["code"]] = card
+                QTimer.singleShot(20, card.refresh)
+                QTimer.singleShot(60, card.load_thumb)
+            del pending[:4]
+            if pending:
+                QTimer.singleShot(0, add_batch)
+
+        add_batch()
         for column in range(columns):
             self.grid.setColumnStretch(column, 1)
         self.empty_label.setVisible(not visible)
-        for index, card in enumerate(self.cards.values()):
-            QTimer.singleShot(30 + index * 12, card.load_thumb)
+
 
     # ------------------------------------------------------------- данные
     def refresh(self) -> None:
@@ -246,7 +256,10 @@ class MapsPage(Page):
             self._rebuild()
 
     def on_show(self) -> None:
-        self._rebuild()
+        if self.cards:
+            self.refresh()
+        else:
+            self._rebuild()
         super().on_show()
         # миниатюры грузим после появления страницы, чтобы не задерживать переход
         for index, card in enumerate(self.cards.values()):

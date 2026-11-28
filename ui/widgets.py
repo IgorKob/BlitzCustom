@@ -345,6 +345,8 @@ class GlassPanel(QWidget):
         self._hoverable = hoverable
         self._hover_t = 0.0
         self._active = False
+        self._bg_cache: QPixmap | None = None
+        self._bg_key: tuple | None = None
         self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, True)
         if glow is not None:
             self.set_glow(glow)
@@ -387,13 +389,45 @@ class GlassPanel(QWidget):
             self.clicked.emit()
         super().mouseReleaseEvent(event)
 
+    def resizeEvent(self, event) -> None:
+        self._bg_cache = None
+        super().resizeEvent(event)
+
+    def _ensure_bg(self) -> QPixmap | None:
+        """Кэширует фон панели: перерисовываем только при смене размера."""
+        key = (self.width(), self.height(), self.radius, self._active)
+        if self._bg_cache is not None and self._bg_key == key:
+            return self._bg_cache
+        if self.width() <= 0 or self.height() <= 0:
+            return None
+        pixmap = QPixmap(self.size())
+        pixmap.fill(Qt.GlobalColor.transparent)
+        painter = QPainter(pixmap)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
+        self._paint_background(painter)
+        painter.end()
+        self._bg_cache = pixmap
+        self._bg_key = key
+        return pixmap
+
     def paintEvent(self, event) -> None:
         painter = QPainter(self)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
+        bg = self._ensure_bg()
+        if bg is not None:
+            painter.drawPixmap(0, 0, bg)
+        rect = QRectF(self.rect()).adjusted(0.5, 0.5, -0.5, -0.5)
+        if self._hover_t > 0.001:
+            path = rounded_path(rect, self.radius)
+            painter.fillPath(path, _with_alpha(theme.PANEL_FILL_HOVER,
+                                              int(46 * self._hover_t)))
+        painter.end()
+
+    def _paint_background(self, painter: QPainter) -> None:
         rect = QRectF(self.rect()).adjusted(0.5, 0.5, -0.5, -0.5)
         path = rounded_path(rect, self.radius)
 
-        fill = _lerp(self._fill, theme.PANEL_FILL_HOVER, self._hover_t)
+        fill = self._fill
         if self._active:
             fill = _lerp(fill, theme.PANEL_FILL_ACTIVE, 0.65)
         painter.fillPath(path, fill)
@@ -452,7 +486,6 @@ class GlassPanel(QWidget):
         frame.setColorAt(1.0, _with_alpha(border, theme.BORDER_BOTTOM_ALPHA))
         painter.setPen(QPen(QBrush(frame), 1.0))
         painter.drawPath(path)
-        painter.end()
 
 
 def paint_liquid_glass(painter: QPainter, rect: QRectF, radius: float, *,

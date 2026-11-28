@@ -554,11 +554,9 @@ class MainWindow(QMainWindow):
         body_layout.setSpacing(12)
 
         self.sidebar = Sidebar(body)
-        _add_soft_shadow(self.sidebar)
         body_layout.addWidget(self.sidebar)
 
         self.sheet = ContentSheet(body)
-        _add_soft_shadow(self.sheet)
         sheet_layout = QVBoxLayout(self.sheet)
         sheet_layout.setContentsMargins(8, 8, 8, 8)
         self.stack = QStackedWidget(self.sheet)
