@@ -10,6 +10,7 @@ from utils import LOG, atomic_write_text, subdir, user_data_dir
 DEFAULTS: dict = {
     "version": 1,
     "game_root": "",
+    "game_exe": "",
     "data_dir": "",
     "loading_root": "",
     "game_version": "",

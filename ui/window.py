@@ -700,7 +700,15 @@ class MainWindow(QMainWindow):
         if game is None or game.root is None:
             self.show_toast("Игра не найдена — укажите папку в настройках.", "error")
             return
-        exe = getattr(game, "exe", None)
+        # сначала берём путь, который пользователь указал вручную
+        exe = None
+        manual = self.controller.settings.get("game_exe") or ""
+        if manual:
+            candidate = Path(manual)
+            if candidate.is_file():
+                exe = candidate
+        if exe is None:
+            exe = getattr(game, "exe", None)
         if exe is None or not Path(exe).is_file():
             # исполняемого файла нет, но папка игры известна: пробуем Steam
             from PySide6.QtCore import QUrl

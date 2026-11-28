@@ -97,6 +97,28 @@ class SettingsPage(Page):
         row.addWidget(self.rescan)
         row.addStretch(1)
         game_section.row("Действия", buttons)
+
+        # путь именно к exe игры — для гарантированного запуска
+        self.exe_edit = QLineEdit(self)
+        self.exe_edit.setReadOnly(True)
+        self.exe_edit.setFixedHeight(36)
+        self.exe_edit.setPlaceholderText("например, C:\\Games\\Tanks_Blitz\\tanksblitz.exe")
+        game_section.row("Путь к exe игры", self.exe_edit)
+
+        exe_buttons = QWidget()
+        exe_buttons.setStyleSheet("background: transparent;")
+        exe_row = QHBoxLayout(exe_buttons)
+        exe_row.setContentsMargins(0, 0, 0, 0)
+        exe_row.setSpacing(8)
+        self.exe_browse = GhostButton("Указать exe", exe_buttons, icon="folder", height=36)
+        self.exe_browse.clicked.connect(self._browse_exe)
+        exe_row.addWidget(self.exe_browse)
+        self.exe_find = GhostButton("Найти автоматически", exe_buttons,
+                                    icon="search", height=36)
+        self.exe_find.clicked.connect(self._find_exe)
+        exe_row.addWidget(self.exe_find)
+        exe_row.addStretch(1)
+        game_section.row("Запуск игры", exe_buttons)
         self.add(game_section)
 
         # --- обработка ---
@@ -239,6 +261,18 @@ class SettingsPage(Page):
         self.backup_check.blockSignals(True)
         self.backup_check.setChecked(bool(settings.get("backup_enabled", True)))
         self.sounds_check.setChecked(bool(settings.get("sounds", True)))
+        exe_path = settings.get("game_exe") or ""
+        if not exe_path:
+            try:
+                from pathlib import Path
+                from game_detector import find_game_exe
+                root = settings.get("game_root") or ""
+                if root:
+                    found = find_game_exe(Path(root))
+                    exe_path = str(found) if found else ""
+            except Exception:
+                exe_path = ""
+        self.exe_edit.setText(exe_path)
         self.experimental_check.setChecked(
             bool(settings.get("sound_experimental", False)))
         self.backup_check.blockSignals(False)
@@ -268,6 +302,35 @@ class SettingsPage(Page):
             if path.is_file():
                 return path.name
         return default
+
+    def _browse_exe(self) -> None:
+        """Выбор exe игры через проводник."""
+        from PySide6.QtWidgets import QFileDialog
+        start = self.controller.settings.get("game_root") or ""
+        path, _ = QFileDialog.getOpenFileName(
+            self, "Выберите tanksblitz.exe", start, "Исполняемый файл (*.exe)")
+        if not path:
+            return
+        self.controller.settings.set("game_exe", path)
+        self.controller.settings.save()
+        self.exe_edit.setText(path)
+
+    def _find_exe(self) -> None:
+        """Ищет exe в папке игры."""
+        from pathlib import Path
+        from game_detector import find_game_exe
+        root = self.controller.settings.get("game_root") or ""
+        if not root:
+            self.controller.settings.save()
+            self.exe_edit.setText("сначала укажите папку игры")
+            return
+        found = find_game_exe(Path(root))
+        if found is None:
+            self.exe_edit.setText("tanksblitz.exe не найден в папке игры")
+            return
+        self.controller.settings.set("game_exe", str(found))
+        self.controller.settings.save()
+        self.exe_edit.setText(str(found))
 
     def _pick_asset(self, key: str, button, file_filter: str) -> None:
         from PySide6.QtWidgets import QFileDialog
