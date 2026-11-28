@@ -108,6 +108,8 @@ class GameLauncher(QWidget):
         self.process: QProcess | None = None
         self.tray: QSystemTrayIcon | None = None
         self._hidden = False
+        self._started_at: float | None = None
+        self._launcher_tried = False
 
     # ------------------------------------------------------------ трей
     def ensure_tray(self) -> QSystemTrayIcon | None:
@@ -155,9 +157,13 @@ class GameLauncher(QWidget):
         self.ensure_tray()
 
         if splash_first:
-            self.splash = SplashWindow(image, sound)
-            self.splash.finished.connect(lambda: self._start_process(exe))
-            self.splash.show_center()
+            try:
+                self.splash = SplashWindow(image, sound)
+                self.splash.finished.connect(lambda: self._start_process(exe))
+                self.splash.show_center()
+            except Exception:
+                # заставка не создалась — запускаем игру сразу
+                self._start_process(exe)
         else:
             self._start_process(exe)
         return True
@@ -170,45 +176,122 @@ class GameLauncher(QWidget):
         self.process.setWorkingDirectory(str(exe.parent))
         self.process.finished.connect(self._on_finished)
         self.process.errorOccurred.connect(self._on_error)
+        self.process.started.connect(self._on_started)
         self.process.start(str(exe), [])
-        self._hidden = True
-        self.window.hide()
         # если процесс не поднялся за пару секунд — запускаем через оболочку
         QTimer.singleShot(2500, self._check_started)
+
+    def _on_started(self) -> None:
+        """Процесс игры реально запустился — уводим окно в трей."""
+        if self._hidden:
+            return
+        self._hidden = True
+        import time
+        self._started_at = time.time()
+        self.window.hide()
 
     def _check_started(self) -> None:
         """Страховка: если прямой запуск не сработал, пробуем через систему."""
         if self.process is None or self._fallback_done:
             return
-        if self.process.state() == QProcess.ProcessState.NotRunning:
-            self._shell_launch()
+        state = self.process.state()
+        if state != QProcess.ProcessState.NotRunning:
+            self._on_started()
+            return
+        # процесс не поднялся: пробуем через оболочку и только потом прячем окно
+        self._shell_launch()
+        QTimer.singleShot(1200, self._on_started)
 
     def _shell_launch(self) -> None:
         """Запуск exe средствами Windows (ShellExecute) — совместимее."""
+        import logging
+        import time
+        self._started_at = time.time()
         self._fallback_done = True
         try:
             from PySide6.QtCore import QUrl
             from PySide6.QtGui import QDesktopServices
             exe = Path(self.process.program()) if self.process else None
             if exe is not None and exe.is_file():
+                logging.getLogger("blitz").info("Повторный запуск через оболочку: %s", exe)
                 QDesktopServices.openUrl(QUrl.fromLocalFile(str(exe)))
-        except Exception:
-            pass
+        except Exception as exc:
+            logging.getLogger("blitz").error("Оболочный запуск не удался: %s", exc)
 
-    def _on_finished(self, _code, _status) -> None:
+    def _find_launcher(self) -> Path | None:
+        """Ищет Lesta Game Center — он умеет запускать игру правильно."""
+        import os
+        names = ("LestaGameCenter.exe", "GameCenter.exe")
+        roots = []
+        for var in ("ProgramFiles", "ProgramFiles(x86)", "LOCALAPPDATA", "APPDATA"):
+            base = os.environ.get(var)
+            if not base:
+                continue
+            roots.append(Path(base) / "Lesta" / "GameCenter")
+            roots.append(Path(base) / "Lesta" / "Game Center")
+        for folder in roots:
+            try:
+                if not folder.is_dir():
+                    continue
+                for name in names:
+                    candidate = folder / name
+                    if candidate.is_file():
+                        return candidate
+                for entry in folder.rglob("*.exe"):
+                    if entry.name.lower() in {n.lower() for n in names}:
+                        return entry
+            except OSError:
+                continue
+        return None
+
+    def _try_launcher(self) -> bool:
+        """Пробует запустить игру через лаунчер Lesta."""
+        import logging
+        launcher = self._find_launcher()
+        if launcher is None:
+            return False
+        logging.getLogger("blitz").info("Запуск через лаунчер: %s", launcher)
+        try:
+            from PySide6.QtCore import QUrl
+            from PySide6.QtGui import QDesktopServices
+            QDesktopServices.openUrl(QUrl.fromLocalFile(str(launcher)))
+            self.window.show_toast(
+                "Игра не стартовала напрямую — открываю Lesta Game Center.", "info")
+            return True
+        except Exception:
+            return False
+
+    def _on_finished(self, code, status) -> None:
+        import logging
+        logging.getLogger("blitz").info("Игра завершилась: код=%s, статус=%s", code, status)
+        # если игра закрылась сразу, скорее всего её нужно запускать лаунчером
+        if getattr(self, "_started_at", None) is not None:
+            import time
+            if time.time() - self._started_at < 6 and not self._launcher_tried:
+                self._launcher_tried = True
+                if self._try_launcher():
+                    return
         self.closed.emit()
         self.restore_window()
 
-    def _on_error(self, _error) -> None:
+    def _on_error(self, error) -> None:
         """Прямой запуск не удался — пробуем через оболочку Windows."""
+        import logging
+        message = ""
+        if self.process is not None:
+            message = self.process.errorString()
+        logging.getLogger("blitz").error(
+            "Ошибка запуска игры (%s): %s", error, message)
         if not self._fallback_done:
             self._shell_launch()
             return
         self.closed.emit()
         self.restore_window()
         try:
-            self.window.show_toast(
-                "Не удалось запустить игру. Проверьте, что в папке игры есть tanksblitz.exe.",
-                "error")
+            text = "Не удалось запустить игру"
+            if message:
+                text += f": {message}"
+            text += ". Проверьте путь к exe в настройках."
+            self.window.show_toast(text, "error")
         except Exception:
             pass

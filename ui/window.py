@@ -696,38 +696,64 @@ class MainWindow(QMainWindow):
 
     def play_game(self) -> None:
         """Заставка, запуск игры и возврат окна после выхода."""
-        game = self.controller.game
-        if game is None or game.root is None:
-            self.show_toast("Игра не найдена — укажите папку в настройках.", "error")
-            return
-        # сначала берём путь, который пользователь указал вручную
+        import logging
+        from pathlib import Path
+        log = logging.getLogger("blitz")
+
         exe = None
-        manual = self.controller.settings.get("game_exe") or ""
+
+        # 1. путь, указанный пользователем вручную — самый надёжный
+        manual = (self.controller.settings.get("game_exe") or "").strip().strip('"')
         if manual:
             candidate = Path(manual)
             if candidate.is_file():
                 exe = candidate
-        if exe is None:
-            exe = getattr(game, "exe", None)
-        if exe is None or not Path(exe).is_file():
-            # исполняемого файла нет, но папка игры известна: пробуем Steam
-            from PySide6.QtCore import QUrl
-            from PySide6.QtGui import QDesktopServices
-            from game_detector import find_game_exe
-            found = find_game_exe(Path(game.root))
-            if found is not None:
-                exe = found
             else:
-                self.show_toast(
-                    "Не найден tanksblitz.exe в папке игры. Проверьте путь в настройках.",
-                    "error")
-                return
+                log.warning("Указанный exe не найден: %s", candidate)
+
+        # 2. путь, найденный автоопределением игры
+        if exe is None:
+            game = self.controller.game
+            found = getattr(game, "exe", None) if game is not None else None
+            if found is not None and Path(found).is_file():
+                exe = Path(found)
+
+        # 3. поиск в папке игры (из настроек или автоопределения)
+        if exe is None:
+            from game_detector import find_game_exe
+            roots: list[Path] = []
+            root = (self.controller.settings.get("game_root") or "").strip()
+            if root:
+                roots.append(Path(root))
+            game = self.controller.game
+            if game is not None and getattr(game, "root", None):
+                roots.append(Path(game.root))
+            if exe is None and manual:
+                roots.append(Path(manual).parent)
+            for folder in roots:
+                try:
+                    if folder.is_dir():
+                        found = find_game_exe(folder)
+                        if found is not None:
+                            exe = found
+                            break
+                except OSError:
+                    continue
+
+        if exe is None:
+            log.error("Не удалось найти exe игры. settings.game_exe=%r", manual)
+            self.show_toast(
+                "Не найден tanksblitz.exe. Укажите путь к exe в настройках.",
+                "error")
+            return
+
+        log.info("Запуск игры из %s", exe)
         image = self._custom_asset("splash_image")
         sound = self._custom_asset("splash_sound")
         if sound is None:
             default = assets_dir() / "launch.wav"
             sound = default if default.is_file() else None
-        if not self.launcher.launch(Path(exe), image=image, sound=sound):
+        if not self.launcher.launch(exe, image=image, sound=sound):
             self.show_toast("Игра уже запущена.", "info")
 
     def navigate(self, key: str) -> None:
