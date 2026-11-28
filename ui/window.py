@@ -710,8 +710,9 @@ class MainWindow(QMainWindow):
             if found is not None:
                 exe = found
             else:
-                QDesktopServices.openUrl(QUrl("steam://rungameid/444200"))
-                self.show_toast("Запускаю игру через Steam.", "info")
+                self.show_toast(
+                    "Не найден tanksblitz.exe в папке игры. Проверьте путь в настройках.",
+                    "error")
                 return
         image = self._custom_asset("splash_image")
         sound = self._custom_asset("splash_sound")

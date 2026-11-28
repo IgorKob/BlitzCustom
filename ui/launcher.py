@@ -100,6 +100,7 @@ class GameLauncher(QWidget):
     """Держит процесс игры, трей и возвращает окно после выхода."""
 
     closed = Signal()
+    failed = Signal()
 
     def __init__(self, window: QWidget):
         super().__init__(window)
@@ -205,3 +206,9 @@ class GameLauncher(QWidget):
             return
         self.closed.emit()
         self.restore_window()
+        try:
+            self.window.show_toast(
+                "Не удалось запустить игру. Проверьте, что в папке игры есть tanksblitz.exe.",
+                "error")
+        except Exception:
+            pass
