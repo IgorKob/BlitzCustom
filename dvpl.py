@@ -124,10 +124,37 @@ def is_dvpl(path: str | Path) -> bool:
         return False
 
 
+def lz4_block_literals(payload: bytes) -> bytes:
+    """Кодирует блок LZ4 «одними литералами»: сжатия нет, но формат валиден.
+
+    Игра читает такие блоки как обычный LZ4; размер почти не меняется, зато
+    тип контейнера остаётся тем же, что у оригинала.
+    """
+    result = bytearray()
+    length = len(payload)
+    token = 15 if length >= 15 else length
+    result.append(token << 4)
+    if length >= 15:
+        rest = length - 15
+        while rest >= 255:
+            result.append(255)
+            rest -= 255
+        result.append(rest)
+    result += payload
+    return bytes(result)
+
+
 def build_dvpl(payload: bytes, compress: bool = False) -> bytes:
-    """Собирает DVPL. По умолчанию без сжатия (type 0) — игра это принимает."""
+    """Собирает DVPL: type 0 без сжатия или type 2 с LZ4-блоком.
+
+    Для звуковых банков оригинал обычно type 2, и важно сохранить тип:
+    читатели могут его проверять.
+    """
     if compress:
-        raise DvplError("Сжатие при записи не поддерживается (используется type 0)")
+        packed = lz4_block_literals(payload)
+        crc = zlib.crc32(packed) & 0xFFFFFFFF
+        footer = struct.pack("<IIII", len(payload), len(packed), crc, TYPE_LZ4) + MAGIC
+        return packed + footer
     crc = zlib.crc32(payload) & 0xFFFFFFFF
     footer = struct.pack("<IIII", len(payload), len(payload), crc, TYPE_STORED) + MAGIC
     return payload + footer

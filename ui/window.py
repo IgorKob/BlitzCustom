@@ -43,6 +43,7 @@ from utils import LOG
 from . import sounds, theme
 from .animations import DURATION_PAGE, MOTION, fade_in, fade_out
 from .controller import AppController
+from .launcher import GameLauncher
 from .widgets import (
     paint_liquid_glass,
     IconButton,
@@ -323,6 +324,7 @@ NAV_ITEMS = [
     ("profile", "Фоны профиля", "spark"),
     ("flags", "Флаги", "shield"),
     ("camos", "Камуфляжи", "grid"),
+    ("sounds", "Звуки", "play"),
     ("other", "Прочие", "image"),
     ("backups", "Резервные копии", "clock"),
     ("settings", "Настройки", "gear"),
@@ -565,7 +567,16 @@ class MainWindow(QMainWindow):
         root.addWidget(body, 1)
 
         self.statusbar = StatusBar(central)
+        try:
+            import utils as _utils
+            self.statusbar.set_status(
+                f"Готов к работе · v{_utils.APP_VERSION} · сборка {_utils.BUILD_STAMP}",
+                "ok")
+        except Exception:
+            pass
         root.addWidget(self.statusbar)
+
+        self.launcher = GameLauncher(self)
 
         self.pages: dict[str, QWidget] = {}
         self._create_pages()
@@ -600,6 +611,10 @@ class MainWindow(QMainWindow):
             self.controller, self, key="flags", title="Флаги",
             subtitle="Флаги стран: выбранная картинка применяется ко всем размерам флага",
             icon="shield")
+        from .pages.sounds import SoundsPage
+        self.pages["sounds"] = SoundsPage(
+            self.controller, self, title="Звуки",
+            subtitle="Пакеты звуков игры: прослушивание и замена отдельных звуков")
         self.pages["camos"] = CategoryPage(
             self.controller, self, key="camos", title="Камуфляжи",
             subtitle="Сетка камуфляжа для всех танков: замена применяется ко всем файлам рисунка",
@@ -670,6 +685,29 @@ class MainWindow(QMainWindow):
         self.controller.detect()
 
     # ------------------------------------------------------------ действия
+    def _custom_asset(self, key: str) -> Path | None:
+        """Путь к своей заставке или звуку из настроек (иначе стандартный)."""
+        raw = self.controller.settings.get(key) or ""
+        if raw:
+            path = Path(raw)
+            if path.is_file():
+                return path
+        return None
+
+    def play_game(self) -> None:
+        """Заставка, запуск игры и возврат окна после выхода."""
+        game = self.controller.game
+        if game is None or not game.found or game.exe is None or not game.exe.is_file():
+            self.show_toast("Игра не найдена — укажите папку в настройках.", "error")
+            return
+        image = self._custom_asset("splash_image")
+        sound = self._custom_asset("splash_sound")
+        if sound is None:
+            default = assets_dir() / "launch.wav"
+            sound = default if default.is_file() else None
+        if not self.launcher.launch(game.exe, image=image, sound=sound):
+            self.show_toast("Игра уже запущена.", "info")
+
     def navigate(self, key: str) -> None:
         page = self.pages.get(key)
         if page is None:
@@ -757,6 +795,10 @@ class MainWindow(QMainWindow):
         Пишет в журнал, куда именно попал курсор: по логу видно, дошёл ли клик
         до кнопки или его перехватила система.
         """
+        if event.type() == QEvent.Type.KeyPress:
+            from .minigames import handle_global_key
+            if handle_global_key(event):
+                return True
         if event.type() in (QEvent.Type.MouseButtonPress, QEvent.Type.MouseButtonRelease):
             try:
                 global_pos = event.globalPosition().toPoint()

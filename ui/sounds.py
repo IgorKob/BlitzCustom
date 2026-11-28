@@ -45,6 +45,9 @@ def _ensure_files() -> dict[str, Path]:
         "apply": folder / "apply.wav",
         "toggle": folder / "toggle.wav",
         "success": folder / "success.wav",
+        "eat": folder / "eat.wav",
+        "boom": folder / "boom.wav",
+        "step": folder / "step.wav",
         "error": folder / "error.wav",
     }
     if not files["click"].exists():
@@ -53,6 +56,12 @@ def _ensure_files() -> dict[str, Path]:
         _synth(files["apply"], [(523.25, 0.045), (659.25, 0.045), (783.99, 0.075)], volume=0.12)
     if not files["toggle"].exists():
         _synth(files["toggle"], [(740.0, 0.020), (988.0, 0.028)], volume=0.10)
+    if not files["eat"].exists():
+        _synth(files["eat"], [(880.0, 0.03), (1320.0, 0.04)], volume=0.10)
+    if not files["boom"].exists():
+        _synth(files["boom"], [(180.0, 0.09), (110.0, 0.12)], volume=0.16)
+    if not files["step"].exists():
+        _synth(files["step"], [(620.0, 0.015)], volume=0.06)
     if not files["success"].exists():
         # восходящее трезвучие — «всё получилось»
         _synth(files["success"], [(659.25, 0.05), (783.99, 0.05), (1046.5, 0.11)], volume=0.14)

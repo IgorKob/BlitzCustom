@@ -3,11 +3,13 @@ from __future__ import annotations
 
 import time
 
-from PySide6.QtCore import QRectF, Qt, QTimer
+from PySide6.QtCore import (QEasingCurve, QPropertyAnimation, QRectF, Property,
+                            Qt, QTimer)
 from PySide6.QtGui import QColor, QFont, QFontMetrics, QPainter
 from PySide6.QtWidgets import QHBoxLayout, QLabel, QVBoxLayout, QWidget
 
 from .. import sounds, theme
+from ..minigames import GameTile, Minesweeper, Snake
 from ..animations import MOTION
 from ..widgets import (
     AccentButton,
@@ -176,9 +178,15 @@ class QuickActions(GlassPanel):
 
     def _apply(self) -> None:
         sounds.play("apply")
-        codes = self.page.controller.assigned_codes()
+        # применяем только те изображения, которые ещё не применены
+        codes = self.page.controller.pending_codes()
         if not codes:
-            self.page.window.show_toast("Сначала назначьте изображения на вкладке «Карты».", "info")
+            if self.page.controller.assigned_codes():
+                self.page.window.show_toast(
+                    "Новых изменений нет — всё уже применено.", "info")
+            else:
+                self.page.window.show_toast(
+                    "Сначала назначьте изображения на вкладке «Карты».", "info")
             return
         self.set_state(self.STATE_BUSY, "Применение… основной интерфейс остаётся доступным")
         self.page.controller.apply(codes)
@@ -235,10 +243,44 @@ class PreviewCard(GlassPanel):
         row.addWidget(self.edit)
         layout.addLayout(row)
 
+        # автоматическая смена кадров: каждые 3,33 секунды, с плавным появлением
+        self._fade = 1.0
+        self._slide_timer = QTimer(self)
+        self._slide_timer.setInterval(3330)
+        self._slide_timer.timeout.connect(self._next_slide)
+        self._fade_anim = QPropertyAnimation(self, b"fade", self)
+        self._fade_anim.setDuration(320)
+        self._fade_anim.setEasingCurve(QEasingCurve.Type.OutCubic)
+
+    def _get_fade(self) -> float:
+        return self._fade
+
+    def _set_fade(self, value: float) -> None:
+        self._fade = value
+        self.update()
+
+    fade = Property(float, _get_fade, _set_fade)
+
+    def _next_slide(self) -> None:
+        """Переключает кадр и плавно проявляет его."""
+        if len(self._codes) < 2:
+            return
+        self._index = (self._index + 1) % len(self._codes)
+        self._fade = 0.0
+        self._fade_anim.stop()
+        self._fade_anim.setStartValue(0.0)
+        self._fade_anim.setEndValue(1.0)
+        self._fade_anim.start()
+        self.update()
+
     def set_codes(self, codes: list[str]) -> None:
         self._codes = codes
         if self._index >= len(codes):
             self._index = 0
+        if len(codes) > 1:
+            self._slide_timer.start()
+        else:
+            self._slide_timer.stop()
         self.update()
 
     def _current(self) -> str | None:
@@ -274,8 +316,10 @@ class PreviewCard(GlassPanel):
             scaled = pixmap.scaled(area.size().toSize(),
                                    Qt.AspectRatioMode.KeepAspectRatio,
                                    Qt.TransformationMode.SmoothTransformation)
+            painter.setOpacity(max(0.15, self._fade))
             painter.drawPixmap(int(area.center().x() - scaled.width() / 2),
                                int(area.center().y() - scaled.height() / 2), scaled)
+            painter.setOpacity(1.0)
         else:
             painter.fillPath(path, QColor(255, 255, 255, 10))
             draw_icon(painter, "image",
@@ -295,14 +339,12 @@ class PreviewCard(GlassPanel):
         painter.drawText(QRectF(16, rect.bottom() - 40, rect.width() - 60, 22),
                          int(Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignLeft), name)
 
-        total = min(len(self._codes), 4)
-        if total > 1:
-            for i in range(total):
-                x = rect.center().x() - (total * 12) / 2 + i * 12
-                painter.setPen(Qt.PenStyle.NoPen)
-                painter.setBrush(theme.ACCENT_LIGHT if i == self._index % total
-                                 else QColor(255, 255, 255, 60))
-                painter.drawEllipse(QRectF(x, rect.bottom() - 22, 6, 6))
+        painter.setFont(theme.font(8))
+        painter.setPen(QColor(theme.TEXT_MUTED.red(), theme.TEXT_MUTED.green(),
+                              theme.TEXT_MUTED.blue(), 190))
+        painter.drawText(QRectF(16, rect.bottom() - 22, rect.width() - 90, 16),
+                         int(Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignLeft),
+                         "Последние изменения")
         painter.end()
 
 
@@ -433,24 +475,29 @@ class HomePage(Page):
         row.setAlignment(Qt.AlignmentFlag.AlignTop)
         self.add_layout(row)
 
-        self.ops_panel = GlassPanel(self, radius=theme.RADIUS_CARD)
-        ops_layout = QVBoxLayout(self.ops_panel)
-        ops_layout.setContentsMargins(0, 12, 0, 10)
-        ops_layout.setSpacing(2)
-        caption = QLabel("Последние операции")
-        caption.setFont(theme.font(10, QFont.Weight.DemiBold))
-        caption.setStyleSheet(f"color: {theme.C_TEXT_DIM}; margin-left: 16px;")
-        ops_layout.addWidget(caption)
-        self.ops = RecentOps(self)
-        ops_layout.addWidget(self.ops)
-        self.add(self.ops_panel)
+        # мини-игры для заполнения места на главной
+        games_row = QHBoxLayout()
+        games_row.setSpacing(12)
+        self.mines_tile = GameTile("Сапёр 9×9", Minesweeper(self), self)
+        self.snake_tile = GameTile("Змейка", Snake(self), self)
+        games_row.addWidget(self.mines_tile, 1)
+        games_row.addWidget(self.snake_tile, 1)
+        self.add_layout(games_row)
+
+        # кнопка запуска игры в правом нижнем углу страницы
+        bottom = QHBoxLayout()
+        bottom.addStretch(1)
+        self.play_button = AccentButton("Играть", self, icon="play", height=48)
+        self.play_button.setFixedWidth(220)
+        self.play_button.clicked.connect(self._play_game)
+        bottom.addWidget(self.play_button)
+        self.add_layout(bottom)
 
     # ------------------------------------------------------------- данные
     def refresh(self) -> None:
         stats = self.controller.stats()
         self.status_card.set_result(stats.game_found, stats.game_path)
         self.preview.set_codes(self.controller.assigned_codes())
-        self.ops.set_rows(self.controller.history)
 
     def on_show(self) -> None:
         self.refresh()
@@ -461,6 +508,9 @@ class HomePage(Page):
         self.status_card.set_result(False, "Идёт поиск установленной игры…")
         self.window.statusbar.set_status("Поиск игры…", "busy")
         self.controller.detect()
+
+    def _play_game(self) -> None:
+        self.window.play_game()
 
     def pick_image_for(self, code: str) -> None:
         from PySide6.QtWidgets import QFileDialog

@@ -240,6 +240,20 @@ def draw_icon(painter: QPainter, kind: str, rect: QRectF, color: QColor,
         painter.setBrush(QBrush(color))
         painter.setPen(Qt.PenStyle.NoPen)
         painter.drawPath(path)
+    elif kind == "pause":
+        painter.setBrush(QBrush(color))
+        painter.setPen(Qt.PenStyle.NoPen)
+        painter.drawRoundedRect(QRectF(x + w * 0.30, y + h * 0.22, w * 0.14, h * 0.56),
+                                w * 0.05, h * 0.05)
+        painter.drawRoundedRect(QRectF(x + w * 0.56, y + h * 0.22, w * 0.14, h * 0.56),
+                                w * 0.05, h * 0.05)
+    elif kind == "back":
+        path = QPainterPath()
+        path.moveTo(x + w * 0.56, y + h * 0.24)
+        path.lineTo(x + w * 0.30, cy)
+        path.lineTo(x + w * 0.56, y + h * 0.76)
+        painter.drawPath(path)
+        painter.drawLine(QPointF(x + w * 0.34, cy), QPointF(x + w * 0.82, cy))
     elif kind == "search":
         painter.drawEllipse(QPointF(x + w * 0.44, y + h * 0.44), w * 0.26, h * 0.26)
         painter.drawLine(QPointF(x + w * 0.64, y + h * 0.64), QPointF(x + w * 0.84, y + h * 0.84))

@@ -141,6 +141,44 @@ class SettingsPage(Page):
         interface.row("Звуки", self.sounds_check)
         self.add(interface)
 
+        # --- экспериментальное ---
+        experimental = _Section(self, "Экспериментальное",
+                                "Функции, которые могут работать нестабильно")
+        self.experimental_check = QCheckBox(
+            "Замена отдельных звуков своим файлом (экспериментально)", self)
+        self.experimental_check.setFont(theme.font(9))
+        self.experimental_check.stateChanged.connect(self._save_experimental)
+        experimental.row("Свои звуки", self.experimental_check)
+
+        hint = QLabel("Для надёжной работы требуется Wwise: без него игра может "
+                      "не воспроизвести заменённый звук. Надёжные способы — "
+                      "«Подменить банк» и «Установить мод-пак».")
+        hint.setFont(theme.font(8))
+        hint.setWordWrap(True)
+        hint.setStyleSheet(f"color: {theme.C_TEXT_MUTED}; margin: 4px 2px 0;")
+        experimental.column.addWidget(hint)
+        self.add(experimental)
+
+        # --- запуск игры ---
+        launch = _Section(self, "Запуск игры",
+                          "Картинка и звук, которые показываются при нажатии «Играть»")
+        self.splash_image_button = GhostButton(
+            self._asset_label("splash_image", "Стандартная картинка"),
+            self, icon="image", height=34)
+        self.splash_image_button.clicked.connect(
+            lambda: self._pick_asset("splash_image", self.splash_image_button,
+                                     "Изображение (*.png *.jpg *.jpeg *.webp *.bmp)"))
+        launch.row("Картинка заставки", self.splash_image_button)
+
+        self.splash_sound_button = GhostButton(
+            self._asset_label("splash_sound", "Стандартный звук"),
+            self, icon="play", height=34)
+        self.splash_sound_button.clicked.connect(
+            lambda: self._pick_asset("splash_sound", self.splash_sound_button,
+                                     "Звук (*.mp3 *.wav *.ogg *.flac *.m4a)"))
+        launch.row("Звук запуска", self.splash_sound_button)
+        self.add(launch)
+
         # --- данные ---
         data = _Section(self, "Пользовательские данные",
                         "Настройки, изображения и резервные копии хранятся отдельно от EXE")
@@ -201,6 +239,8 @@ class SettingsPage(Page):
         self.backup_check.blockSignals(True)
         self.backup_check.setChecked(bool(settings.get("backup_enabled", True)))
         self.sounds_check.setChecked(bool(settings.get("sounds", True)))
+        self.experimental_check.setChecked(
+            bool(settings.get("sound_experimental", False)))
         self.backup_check.blockSignals(False)
 
     def _load_animation(self) -> None:
@@ -219,6 +259,47 @@ class SettingsPage(Page):
             settings.set("quality", 90)
         settings.set("backup_enabled", self.backup_check.isChecked())
         settings.save()
+
+    def _asset_label(self, key: str, default: str) -> str:
+        raw = self.controller.settings.get(key) or ""
+        if raw:
+            from pathlib import Path
+            path = Path(raw)
+            if path.is_file():
+                return path.name
+        return default
+
+    def _pick_asset(self, key: str, button, file_filter: str) -> None:
+        from PySide6.QtWidgets import QFileDialog
+        path, _ = QFileDialog.getOpenFileName(self, "Выберите файл", "", file_filter)
+        if not path:
+            return
+        from pathlib import Path
+        stored = path
+        if key == "splash_sound":
+            # приводим звук к WAV: этот формат гарантированно играет в сборке
+            try:
+                import subprocess
+                import imageio_ffmpeg
+                target = (self.controller.settings.custom_images_dir()
+                          / "launch_sound.wav")
+                target.parent.mkdir(parents=True, exist_ok=True)
+                subprocess.run([imageio_ffmpeg.get_ffmpeg_exe(), "-y", "-loglevel",
+                                "error", "-i", path, "-ar", "44100", "-ac", "2",
+                                "-c:a", "pcm_s16le", str(target)],
+                               creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+                if target.is_file():
+                    stored = str(target)
+            except Exception:
+                stored = path
+        self.controller.settings.set(key, stored)
+        self.controller.settings.save()
+        button.setText(Path(stored).name)
+
+    def _save_experimental(self) -> None:
+        self.controller.settings.set("sound_experimental",
+                                     self.experimental_check.isChecked())
+        self.controller.settings.save()
 
     def _save_sounds(self) -> None:
         enabled = self.sounds_check.isChecked()

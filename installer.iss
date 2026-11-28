@@ -3,7 +3,7 @@
 ; правами администратора (манифест exe), поэтому ярлык ничего не требует.
 
 #define AppName "BlitzCustom"
-#define AppVersion "0.5"
+#define AppVersion "0.6"
 #define AppExe "BlitzCustom.exe"
 
 [Setup]
@@ -43,6 +43,8 @@ Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{
 [Files]
 Source: "dist\{#AppExe}"; DestDir: "{app}"; Flags: ignoreversion
 Source: "tools\texconv.exe"; DestDir: "{app}\tools"; Flags: ignoreversion
+Source: "tools\vgmstream\*"; DestDir: "{app}\tools\vgmstream"; Flags: ignoreversion recursesubdirs
+Source: "tools\wav2wem\*"; DestDir: "{app}\tools\wav2wem"; Flags: ignoreversion recursesubdirs
 
 [Icons]
 Name: "{autoprograms}\{#AppName}"; Filename: "{app}\{#AppExe}"

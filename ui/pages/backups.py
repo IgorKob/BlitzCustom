@@ -92,8 +92,74 @@ class BackupsPage(Page):
         items = self.controller.backup_items()
         for item in items:
             self._rows.addWidget(BackupRow(self, item))
-        self.empty.setVisible(not items)
+
+        sound_items = self._sound_items()
+        if sound_items:
+            title = QLabel("Звуки")
+            title.setFont(theme.section_font())
+            title.setStyleSheet(f"color: {theme.C_TEXT_DIM}; margin: 10px 6px 2px;")
+            self._rows.addWidget(title)
+            for entry in sound_items:
+                self._rows.addWidget(self._sound_row(entry))
+
+        has_any = bool(items or sound_items)
+        self.empty.setVisible(not has_any)
         self.restore_all_button.setEnabled(bool(items))
+
+    def _sound_items(self) -> list[dict]:
+        import sounds_game
+        try:
+            return sounds_game.list_sound_backups()
+        except Exception:
+            return []
+
+    def _sound_row(self, entry: dict) -> QWidget:
+        """Строка резервной копии звука с кнопкой восстановления."""
+        row = GlassPanel(self._rows_host, radius=theme.RADIUS_CARD)
+        layout = QHBoxLayout(row)
+        layout.setContentsMargins(theme.SPACE_MD, theme.SPACE_SM, theme.SPACE_MD, theme.SPACE_SM)
+        layout.setSpacing(theme.SPACE_SM)
+
+        title = QLabel(entry["name"])
+        title.setFont(theme.body_strong_font())
+        layout.addWidget(title)
+
+        size = QLabel(f"{entry['size'] / 1024:.0f} КБ")
+        size.setFont(theme.caption_font())
+        size.setStyleSheet(f"color: {theme.C_TEXT_MUTED};")
+        layout.addWidget(size)
+
+        layout.addStretch(1)
+        button = GhostButton("Восстановить", row, icon="refresh", height=32)
+        button.clicked.connect(lambda _=False, name=entry["name"]: self._restore_sound(name))
+        layout.addWidget(button)
+        return row
+
+    def _restore_sound(self, name: str) -> None:
+        import sounds_game
+        data = self._data_dir()
+        if data is None:
+            self.window.show_toast("Сначала укажите папку игры в настройках.", "error")
+            return
+        try:
+            target = sounds_game.restore_sound_backup(name, data)
+        except Exception as exc:
+            self.window.show_toast(f"Не удалось восстановить: {exc}", "error")
+            return
+        if target is None:
+            self.window.show_toast("Файл игры с таким именем не найден.", "error")
+            return
+        self.window.show_toast(f"Восстановлен {name}. Перезапустите игру.", "ok")
+        self.refresh()
+
+    def _data_dir(self):
+        from pathlib import Path
+        game = self.controller.game
+        if game is not None and game.found:
+            return Path(game.data_dir)
+        root = self.controller.settings.get("game_root")
+        data = Path(root) / "Data" if root else None
+        return data if data and data.is_dir() else None
 
     def on_show(self) -> None:
         self.refresh()
