@@ -850,17 +850,6 @@ class MainWindow(QMainWindow):
             from .minigames import handle_global_key
             if handle_global_key(event):
                 return True
-        if event.type() in (QEvent.Type.MouseButtonPress, QEvent.Type.MouseButtonRelease):
-            try:
-                global_pos = event.globalPosition().toPoint()
-            except AttributeError:
-                return False
-            if self.isVisible() and self.frameGeometry().contains(global_pos):
-                local = self.mapFromGlobal(global_pos)
-                child = self.childAt(local)
-                LOG.debug("mouse %s global=%s local=%s child=%s",
-                          event.type().name, global_pos, local,
-                          type(child).__name__ if child is not None else None)
         return super().eventFilter(obj, event)
 
     def resizeEvent(self, event) -> None:

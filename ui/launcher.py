@@ -110,6 +110,11 @@ class GameLauncher(QWidget):
         self._hidden = False
         self._started_at: float | None = None
         self._launcher_tried = False
+        self._seen_game = False
+        self._poll_ticks = 0
+        self._poll = QTimer(self)
+        self._poll.setInterval(1200)
+        self._poll.timeout.connect(self._check_running)
 
     # ------------------------------------------------------------ трей
     def ensure_tray(self) -> QSystemTrayIcon | None:
@@ -176,10 +181,53 @@ class GameLauncher(QWidget):
         self.process.setWorkingDirectory(str(exe.parent))
         self.process.finished.connect(self._on_finished)
         self.process.errorOccurred.connect(self._on_error)
-        self.process.started.connect(self._on_started)
+        self._exe = exe
+        self._seen_game = False
+        self._poll_ticks = 0
         self.process.start(str(exe), [])
-        # если процесс не поднялся за пару секунд — запускаем через оболочку
+        # следим за процессом игры по имени: exe может перезапускать себя
+        self._poll.start()
         QTimer.singleShot(2500, self._check_started)
+
+    def _game_running(self) -> bool:
+        """Проверяет, запущен ли процесс игры (по имени)."""
+        import subprocess
+        try:
+            result = subprocess.run(
+                ["tasklist", "/NH", "/FI", "IMAGENAME eq tanksblitz.exe"],
+                capture_output=True, text=True, timeout=4,
+                creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+            return "tanksblitz.exe" in (result.stdout or "").lower()
+        except (OSError, subprocess.SubprocessError):
+            return False
+
+    def _check_running(self) -> None:
+        """Ждёт появления и завершения процесса игры."""
+        import logging
+        log = logging.getLogger("blitz")
+        self._poll_ticks += 1
+        running = self._game_running()
+        if running:
+            self._seen_game = True
+            self._on_started()
+            return
+        if self._seen_game:
+            log.info("Игра закрылась")
+            self._poll.stop()
+            self.closed.emit()
+            self.restore_window()
+            return
+        if self._poll_ticks >= 20:          # около 24 секунд ожидания
+            self._poll.stop()
+            log.error("Игра не появилась в процессах за 24 секунды")
+            if not self._launcher_tried:
+                self._launcher_tried = True
+                if self._try_launcher():
+                    return
+            self.restore_window()
+            self.window.show_toast(
+                "Игра не запустилась. Проверьте путь к exe или запустите Lesta Game Center.",
+                "error")
 
     def _on_started(self) -> None:
         """Процесс игры реально запустился — уводим окно в трей."""
@@ -217,6 +265,12 @@ class GameLauncher(QWidget):
                 QDesktopServices.openUrl(QUrl.fromLocalFile(str(exe)))
         except Exception as exc:
             logging.getLogger("blitz").error("Оболочный запуск не удался: %s", exc)
+
+    def _finish_if_no_game(self) -> None:
+        if self._seen_game:
+            return
+        self._poll.stop()
+        self.restore_window()
 
     def _find_launcher(self) -> Path | None:
         """Ищет Lesta Game Center — он умеет запускать игру правильно."""
@@ -263,16 +317,11 @@ class GameLauncher(QWidget):
 
     def _on_finished(self, code, status) -> None:
         import logging
-        logging.getLogger("blitz").info("Игра завершилась: код=%s, статус=%s", code, status)
-        # если игра закрылась сразу, скорее всего её нужно запускать лаунчером
-        if getattr(self, "_started_at", None) is not None:
-            import time
-            if time.time() - self._started_at < 6 and not self._launcher_tried:
-                self._launcher_tried = True
-                if self._try_launcher():
-                    return
-        self.closed.emit()
-        self.restore_window()
+        logging.getLogger("blitz").info("Процесс запуска завершился: код=%s, статус=%s",
+                                        code, status)
+        # окно вернём, только если сама игра так и не появилась
+        if not self._seen_game:
+            QTimer.singleShot(1500, self._finish_if_no_game)
 
     def _on_error(self, error) -> None:
         """Прямой запуск не удался — пробуем через оболочку Windows."""
