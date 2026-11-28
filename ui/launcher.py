@@ -162,6 +162,9 @@ class GameLauncher(QWidget):
         return True
 
     def _start_process(self, exe: Path) -> None:
+        import logging
+        logging.getLogger("blitz").info("Запуск игры: %s", exe)
+        self._fallback_done = False
         self.process = QProcess(self)
         self.process.setWorkingDirectory(str(exe.parent))
         self.process.finished.connect(self._on_finished)
@@ -169,18 +172,36 @@ class GameLauncher(QWidget):
         self.process.start(str(exe), [])
         self._hidden = True
         self.window.hide()
+        # если процесс не поднялся за пару секунд — запускаем через оболочку
+        QTimer.singleShot(2500, self._check_started)
+
+    def _check_started(self) -> None:
+        """Страховка: если прямой запуск не сработал, пробуем через систему."""
+        if self.process is None or self._fallback_done:
+            return
+        if self.process.state() == QProcess.ProcessState.NotRunning:
+            self._shell_launch()
+
+    def _shell_launch(self) -> None:
+        """Запуск exe средствами Windows (ShellExecute) — совместимее."""
+        self._fallback_done = True
+        try:
+            from PySide6.QtCore import QUrl
+            from PySide6.QtGui import QDesktopServices
+            exe = Path(self.process.program()) if self.process else None
+            if exe is not None and exe.is_file():
+                QDesktopServices.openUrl(QUrl.fromLocalFile(str(exe)))
+        except Exception:
+            pass
 
     def _on_finished(self, _code, _status) -> None:
         self.closed.emit()
         self.restore_window()
 
     def _on_error(self, _error) -> None:
-        """Не удалось запустить exe — пробуем через Steam."""
+        """Прямой запуск не удался — пробуем через оболочку Windows."""
+        if not self._fallback_done:
+            self._shell_launch()
+            return
         self.closed.emit()
         self.restore_window()
-        try:
-            from PySide6.QtCore import QUrl
-            from PySide6.QtGui import QDesktopServices
-            QDesktopServices.openUrl(QUrl("steam://rungameid/444200"))
-        except Exception:
-            pass
