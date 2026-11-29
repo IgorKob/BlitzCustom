@@ -706,6 +706,19 @@ class MainWindow(QMainWindow):
         self.controller.detect()
 
     # ------------------------------------------------------------ действия
+    def _launch_problem(self, title: str, details: str) -> None:
+        """Показывает причину, по которой игра не запустилась."""
+        from PySide6.QtWidgets import QMessageBox
+        box = QMessageBox(self)
+        box.setWindowTitle(title)
+        box.setIcon(QMessageBox.Icon.Warning)
+        box.setText(title)
+        box.setInformativeText(details)
+        box.setStandardButtons(QMessageBox.StandardButton.Ok)
+        box.show()
+        box.raise_()
+        self._last_problem = box
+
     def _custom_asset(self, key: str) -> Path | None:
         """Путь к своей заставке или звуку из настроек (иначе стандартный)."""
         raw = self.controller.settings.get(key) or ""
@@ -720,6 +733,7 @@ class MainWindow(QMainWindow):
         import logging
         from pathlib import Path
         log = logging.getLogger("blitz")
+        log.info("Нажата кнопка «Играть»")
 
         exe = None
 
@@ -763,12 +777,15 @@ class MainWindow(QMainWindow):
 
         if exe is None:
             log.error("Не удалось найти exe игры. settings.game_exe=%r", manual)
-            self.show_toast(
-                "Не найден tanksblitz.exe. Укажите путь к exe в настройках.",
-                "error")
+            self._launch_problem(
+                "Не удалось найти exe игры",
+                f"Путь из настроек: {manual or '—'}\n"
+                f"Папка игры: {self.controller.settings.get('game_root') or '—'}\n\n"
+                "Укажите путь к tanksblitz.exe в настройках и нажмите «Проверить запуск».")
             return
 
-        log.info("Запуск игры из %s", exe)
+        log.info("Запуск игры: путь из настроек=%r, выбранный exe=%s, папка игры=%r",
+                 manual, exe, self.controller.settings.get("game_root"))
         image = self._custom_asset("splash_image")
         sound = self._custom_asset("splash_sound")
         if sound is None:
@@ -776,8 +793,20 @@ class MainWindow(QMainWindow):
             sound = default if default.is_file() else None
         self.launcher.auto_play = bool(
             self.controller.settings.get("auto_play", False))
-        if not self.launcher.launch(exe, image=image, sound=sound):
-            self.show_toast("Игра уже запущена.", "info")
+        launched = self.launcher.launch(exe, image=image, sound=sound)
+        if not launched:
+            # предыдущая попытка «зависла» — сбрасываем и пробуем снова
+            log.info("Запуск уже идёт, сбрасываю состояние и пробую ещё раз")
+            try:
+                self.launcher.reset()
+            except Exception:
+                pass
+            launched = self.launcher.launch(exe, image=image, sound=sound)
+        if not launched:
+            self._launch_problem(
+                "Игра уже запускается",
+                "Предыдущая попытка ещё не завершилась. Подождите пару секунд "
+                "и нажмите «Играть» снова.")
 
     def navigate(self, key: str) -> None:
         page = self.pages.get(key)

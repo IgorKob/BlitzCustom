@@ -117,8 +117,18 @@ class SettingsPage(Page):
                                     icon="search", height=36)
         self.exe_find.clicked.connect(self._find_exe)
         exe_row.addWidget(self.exe_find)
+        self.check_button = GhostButton("Проверить запуск", exe_buttons,
+                                        icon="play", height=36)
+        self.check_button.clicked.connect(self._check_launch)
+        exe_row.addWidget(self.check_button)
         exe_row.addStretch(1)
         game_section.row("Запуск игры", exe_buttons)
+
+        self.check_result = QLabel("")
+        self.check_result.setFont(theme.font(8))
+        self.check_result.setWordWrap(True)
+        self.check_result.setStyleSheet(f"color: {theme.C_TEXT_MUTED};")
+        game_section.row("Результат проверки", self.check_result)
 
         self.auto_play_check = QCheckBox(
             "Нажимать «Играть» в клиенте Lesta автоматически (экспериментально)", self)
@@ -312,6 +322,26 @@ class SettingsPage(Page):
             if path.is_file():
                 return path.name
         return default
+
+    def _check_launch(self) -> None:
+        """Пробует запустить exe и показывает результат прямо в настройках."""
+        from pathlib import Path
+
+        from PySide6.QtCore import QProcess
+
+        raw = (self.exe_edit.text() or "").strip()
+        if not raw or not Path(raw).is_file():
+            self.check_result.setText("Путь к exe не указан или файл не найден")
+            return
+        self.check_result.setText("Запускаю…")
+        self._check_process = QProcess(self)
+        self._check_process.setWorkingDirectory(str(Path(raw).parent))
+        self._check_process.errorOccurred.connect(
+            lambda _e: self.check_result.setText(
+                f"Ошибка запуска: {self._check_process.errorString()}"))
+        self._check_process.started.connect(
+            lambda: self.check_result.setText("Запуск прошёл успешно"))
+        self._check_process.start(raw, [])
 
     def _save_auto_play(self) -> None:
         self.controller.settings.set("auto_play", self.auto_play_check.isChecked())

@@ -175,6 +175,21 @@ class GameLauncher(QWidget):
             self._start_process(exe)
         return True
 
+    def reset(self) -> None:
+        """Сбрасывает состояние запуска, если предыдущая попытка зависла."""
+        try:
+            self._poll.stop()
+        except Exception:
+            pass
+        if self.process is not None and self.process.state() != QProcess.ProcessState.NotRunning:
+            self.process.kill()
+            self.process.waitForFinished(1500)
+        self.process = None
+        self._seen_game = False
+        self._poll_ticks = 0
+        self._launcher_tried = False
+        self._fallback_done = False
+
     def _start_process(self, exe: Path) -> None:
         import logging
         logging.getLogger("blitz").info("Запуск игры: %s", exe)
@@ -266,6 +281,8 @@ class GameLauncher(QWidget):
             log.error("Игра не появилась в процессах за 24 секунды")
             if not self._launcher_tried:
                 self._launcher_tried = True
+                if self._try_official_entry():
+                    return
                 if self._try_launcher():
                     return
             self.restore_window()
@@ -315,6 +332,29 @@ class GameLauncher(QWidget):
             return
         self._poll.stop()
         self.restore_window()
+
+    def _try_official_entry(self) -> bool:
+        """Запуск через официальную точку входа клиента: lgc_api.exe --open."""
+        import logging
+        if self.process is None:
+            return False
+        exe = Path(self.process.program()) if self.process.program() else None
+        if exe is None:
+            return False
+        candidate = exe.parent / "lgc_api.exe"
+        if not candidate.is_file():
+            return False
+        logging.getLogger("blitz").info("Пробую официальный запуск: %s --open", candidate)
+        try:
+            from PySide6.QtCore import QProcess as _QP
+            self._official = _QP(self)
+            self._official.setWorkingDirectory(str(candidate.parent))
+            self._official.start(str(candidate), ["--open"])
+            self.window.show_toast(
+                "Прямой запуск не сработал — открываю клиент Lesta официально.", "info")
+            return True
+        except Exception:
+            return False
 
     def _find_launcher(self) -> Path | None:
         """Ищет Lesta Game Center — он умеет запускать игру правильно."""
