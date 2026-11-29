@@ -93,6 +93,12 @@ class UpdatesPage(Page):
         self._checker.check()
 
     def _on_found(self, info: dict) -> None:
+        if str(info.get("version") or "").lstrip("vV") == str(utils.APP_VERSION):
+            self.status.setText(f"Установлена актуальная версия {utils.APP_VERSION}")
+            self.latest.setText("")
+            self.notes.clear()
+            self.download_button.setEnabled(False)
+            return
         self._info = info
         self.status.setText("Доступна новая версия")
         published = str(info.get("published") or "")[:10]
