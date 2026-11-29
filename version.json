@@ -1,7 +1,7 @@
 {
-  "version": "0.7h",
-  "published": "2026-11-29T17:46:10Z",
-  "page": "https://github.com/IgorKob/BlitzCustom/releases/tag/v0.7h",
-  "installer": "https://github.com/IgorKob/BlitzCustom/releases/download/v0.7h/BlitzCustom-Setup-0.7h.exe",
-  "notes": "Исправление багов: мини-игры (клавиши, пауза, перезапуск), догрузка сетки ресурсов, ширина кнопок, кэш миниатюр, отмена загрузки обновления и аккуратное закрытие приложения."
+  "version": "0.7i",
+  "published": "2026-11-29T19:08:43Z",
+  "page": "https://github.com/IgorKob/BlitzCustom/releases/tag/v0.7i",
+  "installer": "https://github.com/IgorKob/BlitzCustom/releases/download/v0.7i/BlitzCustom-Setup-0.7i.exe",
+  "notes": "Новый установщик в оформлении приложения: фоны на каждом шаге, стеклянные кнопки, звуки. Установщик сам закрывает запущенные копии. Проверка запущенной игры ушла в фон — окно и змейка больше не подвисают."
 }
