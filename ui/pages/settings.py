@@ -169,6 +169,10 @@ class SettingsPage(Page):
         display.row("Размер плиток", self.tile_slider)
         display.row("Масштаб", self.tile_hint)
 
+        self.h_scroll_check = QCheckBox("Горизонтальная прокрутка списков", self)
+        self.h_scroll_check.stateChanged.connect(self._mark_dirty)
+        display.row("Прокрутка", self.h_scroll_check)
+
         self.check_updates_button = GhostButton("Проверить обновления", self,
                                                 icon="refresh", height=36)
         self.check_updates_button.clicked.connect(self._check_updates_now)
@@ -333,6 +337,7 @@ class SettingsPage(Page):
         except (TypeError, ValueError):
             self.tile_slider.setValue(100)
         self.tile_hint.setText(f"{self.tile_slider.value()} %")
+        self.h_scroll_check.setChecked(bool(settings.get("h_scroll", False)))
         self.experimental_check.setChecked(
             bool(settings.get("sound_experimental", False)))
         self.backup_check.blockSignals(False)
@@ -407,6 +412,7 @@ class SettingsPage(Page):
     def _save_display(self) -> None:
         self.controller.settings.set("list_mode", "infinite")
         self.controller.settings.set("tile_size", self.tile_slider.value() / 100)
+        self.controller.settings.set("h_scroll", self.h_scroll_check.isChecked())
         self.controller.settings.save()
         self.tile_hint.setText(f"{self.tile_slider.value()} %")
 

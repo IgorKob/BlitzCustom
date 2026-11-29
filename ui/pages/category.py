@@ -158,8 +158,10 @@ class CategoryPage(Page):
         self._timer.setInterval(220)
         self._timer.timeout.connect(self._rebuild)
         self._build()
+        self._apply_scroll_mode()
         controller.images_scanned.connect(self.refresh)
         controller.assignments_changed.connect(self.refresh)
+        controller.display_changed.connect(self._on_display_changed)
 
     # ------------------------------------------------------------------
     def _build(self) -> None:
@@ -232,6 +234,17 @@ class CategoryPage(Page):
                 QTimer.singleShot(80, lambda: self._on_scrolled(
                     self.scroll.verticalScrollBar().value()))
 
+    def _apply_scroll_mode(self) -> None:
+        horizontal = bool(self.controller.settings.get("h_scroll", False))
+        self.scroll.setHorizontalScrollBarPolicy(
+            Qt.ScrollBarPolicy.ScrollBarAsNeeded if horizontal
+            else Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+
+    def _on_display_changed(self) -> None:
+        self._apply_scroll_mode()
+        self._shown = self._batch_size()
+        self._rebuild()
+
     def _show_more(self) -> None:
         """Догружает карточки маленькими порциями, чтобы не подвешивать окно."""
         if getattr(self, "_loading", False):
@@ -244,7 +257,7 @@ class CategoryPage(Page):
         self._pending = min(len(self._entries), start + PAGE_SIZE)
 
         def add_batch() -> None:
-            columns = 4
+            columns = self._columns()
             added = 0
             while len(self._cards) < self._pending and added < 6:
                 index = len(self._cards)
@@ -278,6 +291,20 @@ class CategoryPage(Page):
         return True
 
     # ------------------------------------------------------------- вывод
+    def _batch_size(self) -> int:
+        return PAGE_SIZE
+
+    def _columns(self) -> int:
+        """Сколько плиток помещается в строку при текущем размере."""
+        try:
+            scale = float(self.controller.settings.get("tile_size", 1.0))
+        except (TypeError, ValueError):
+            scale = 1.0
+        scale = max(0.2, min(2.0, scale))
+        card_width = int(220 * scale) + 10
+        available = max(self.width() - 48, 400)
+        return max(2, min(24, available // max(60, card_width)))
+
     def _rebuild(self) -> None:
         while self.grid.count():
             item = self.grid.takeAt(0)
@@ -297,13 +324,18 @@ class CategoryPage(Page):
         self._entries = visible
         page = visible[: self._shown]
 
-        columns = 4
+        columns = self._columns()
         for index, entry in enumerate(page):
             card = ResourceCard(self, entry)
             self.grid.addWidget(card, index // columns, index % columns)
             self._cards.append(card)
-        for column in range(columns):
-            self.grid.setColumnStretch(column, 1)
+        self.grid.setAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignTop)
+        try:
+            scale = float(self.controller.settings.get("tile_size", 1.0))
+        except (TypeError, ValueError):
+            scale = 1.0
+        card_width = int(220 * max(0.2, min(2.0, scale)))
+        self.grid_host.setMinimumWidth(columns * (card_width + 10))
         self._visible_total = len(visible)
         self._update_notice(len(visible))
         self.more.setVisible(False)

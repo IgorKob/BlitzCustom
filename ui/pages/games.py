@@ -161,9 +161,7 @@ class ControlPanel(QWidget):
             hint = QLabel("WASD или стрелки — поворот", self)
         else:
             hint = QLabel("Левый клик открывает клетку,\nправый ставит флажок", self)
-            self.walls = QCheckBox("Показывать мины сразу", self)
-            self.walls.toggled.connect(self._toggle_reveal)
-            layout.addWidget(self.walls)
+            self.walls = None
 
         hint.setWordWrap(True)
         hint.setStyleSheet(f"color: {theme.C_TEXT_MUTED};")

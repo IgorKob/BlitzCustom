@@ -176,6 +176,12 @@ class BootScreen(QWidget):
         painter.drawText(QRectF(0, center_y - 56, rect.width(), 40),
                          int(Qt.AlignmentFlag.AlignCenter), "Приятной игры, бака!")
 
+        painter.setFont(QFont("Segoe UI", 9))
+        painter.setPen(QColor(190, 182, 216, 180))
+        painter.drawText(QRectF(0, center_y + 66, rect.width(), 20),
+                         int(Qt.AlignmentFlag.AlignCenter),
+                         f"BlitzCustom v{utils.APP_VERSION}")
+
         # полоса загрузки
         bar_width = min(560.0, rect.width() * 0.42)
         bar = QRectF(center_x - bar_width / 2, center_y + 10, bar_width, 10)

@@ -146,7 +146,6 @@ class Minesweeper(MiniGame):
 
     def stop(self) -> None:
         self._timer.stop()
-        self._watch.stop()
         super().stop()
 
     def restart(self) -> None:

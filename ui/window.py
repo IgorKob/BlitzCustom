@@ -314,6 +314,16 @@ class Hero(QWidget):
         super().__init__(parent)
         self.setFixedHeight(240)
         self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, False)
+        # мягкое переливание градиента на логотипе
+        self._phase = 0.0
+        self._timer = QTimer(self)
+        self._timer.setInterval(70)
+        self._timer.timeout.connect(self._animate)
+        self._timer.start()
+
+    def _animate(self) -> None:
+        self._phase = (self._phase + 0.02) % 1.0
+        self.update(0, 50, self.width(), 140)
 
     def paintEvent(self, event) -> None:
         painter = QPainter(self)
@@ -327,8 +337,12 @@ class Hero(QWidget):
         width = metrics.horizontalAdvance(APP_TITLE)
         title_rect = QRectF(rect.center().x() - width / 2, rect.y() + 74, width, 64)
 
+        import colorsys
+        hue = 0.72 + 0.10 * self._phase          # сиреневый -> голубой
+        start_color = QColor.fromHsvF(hue % 1.0, 0.10, 1.0)
+        end_color = QColor.fromHsvF((hue + 0.10) % 1.0, 0.55, 0.98)
         paint_gradient_text(painter, title_rect, APP_TITLE, font_big,
-                            QColor("#FFFFFF"), QColor("#A78BFA"),
+                            start_color, end_color,
                             glow=QColor(139, 92, 246, 160))
 
 

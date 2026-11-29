@@ -28,15 +28,21 @@ def run() -> int:
 
     from .boot import BootScreen
 
+    import time as _time
+
     boot = BootScreen()
     boot.show_centered()
-    boot.set_progress(6, "Чтение настроек")
+    boot.set_progress(4, "Запуск BlitzCustom")
+    _time.sleep(0.18)
 
     controller = AppController()
     from .sounds import configure as configure_sounds
     configure_sounds(bool(controller.settings.get("sounds", True)))
     MOTION.set_mode(controller.settings.get("animations", "full"))
-    boot.set_progress(22, "Подготовка звуков")
+    boot.set_progress(16, "Чтение настроек")
+    _time.sleep(0.14)
+    boot.set_progress(26, "Подготовка звуков")
+    _time.sleep(0.14)
 
     # Штатная рамка Windows по умолчанию: безрамочный режим ломал кнопки.
     window = MainWindow(controller, APP_VERSION,
@@ -46,7 +52,10 @@ def run() -> int:
     # Так нативное окно гарантированно существует и не «теряется».
     window.showMaximized()
     app.processEvents()
-    boot.set_progress(45, "Поиск игры")
+    boot.set_progress(38, "Поиск установленной игры")
+    _time.sleep(0.18)
+    boot.set_progress(52, "Подготовка интерфейса")
+    _time.sleep(0.16)
 
     from .window import NAV_ITEMS
 
@@ -67,10 +76,19 @@ def run() -> int:
             return False
 
     warm("home")
-    boot.set_progress(90, "Подготовка интерфейса")
+    boot.set_progress(82, "Прогрев миниатюр")
+    _time.sleep(0.2)
+    boot.set_progress(92, "Почти готово")
+    _time.sleep(0.2)
 
     window.stack.setCurrentWidget(window.pages["home"])
     boot.set_progress(100, "Готово")
+    try:
+        from .sounds import play as _play
+        _play("success")
+    except Exception:
+        pass
+    _time.sleep(0.25)
 
     window.raise_()
     window.activateWindow()

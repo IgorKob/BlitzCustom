@@ -9,8 +9,8 @@ import time
 from pathlib import Path
 
 APP_NAME = "BlitzCustom"
-APP_VERSION = "0.7f"
-BUILD_STAMP = "29.11 06:57"
+APP_VERSION = "0.7g"
+BUILD_STAMP = "29.11 07:12"
 LOG = logging.getLogger("blitz")
 
 _data_dir_cache: Path | None = None
