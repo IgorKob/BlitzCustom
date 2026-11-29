@@ -509,6 +509,16 @@ class HomePage(Page):
         self.window.statusbar.set_status("Поиск игры…", "busy")
         self.controller.detect()
 
+    def set_game_running(self, running: bool) -> None:
+        """Пока игра запущена, кнопка неактивна и подписана по-другому."""
+        if not hasattr(self, "play_button"):
+            return
+        self.play_button.setEnabled(not running)
+        self.play_button.setText("Игра запущена" if running else "Играть")
+        self.play_button.setToolTip(
+            "Tanks Blitz уже запущена — закройте игру, чтобы запустить снова."
+            if running else "Запустить Tanks Blitz")
+
     def _play_game(self) -> None:
         self.window.play_game()
 

@@ -597,12 +597,19 @@ class MainWindow(QMainWindow):
 
         self.launcher = GameLauncher(self)
 
+        # раз в две секунды проверяем, запущена ли игра
+        self._game_watch = QTimer(self)
+        self._game_watch.setInterval(2000)
+        self._game_watch.timeout.connect(self._update_play_state)
+        self._game_running = False
+
         self.pages: dict[str, QWidget] = {}
         self._create_pages()
         # сразу подсвечиваем пункт, который открыт при запуске,
         # а фокус отдаём содержимому — иначе кольцо фокуса висит на пункте меню
         self.sidebar.set_active("home")
         self.stack.setFocus()
+        self._game_watch.start()
 
     def _create_pages(self) -> None:
         from .pages.about import AboutPage
@@ -728,12 +735,33 @@ class MainWindow(QMainWindow):
                 return path
         return None
 
+    def _update_play_state(self) -> None:
+        """Обновляет кнопку «Играть» по факту запущенной игры."""
+        try:
+            running = self.launcher._game_running()
+        except Exception:
+            running = False
+        if running == self._game_running:
+            return
+        self._game_running = running
+        page = getattr(self, "pages", {}).get("home")
+        if page is not None and hasattr(page, "set_game_running"):
+            page.set_game_running(running)
+        if running:
+            self._game_watch.setInterval(2000)
+        else:
+            self._game_watch.setInterval(4000)
+
     def play_game(self) -> None:
         """Заставка, запуск игры и возврат окна после выхода."""
         import logging
         from pathlib import Path
         log = logging.getLogger("blitz")
         log.info("Нажата кнопка «Играть»")
+        if self._game_running or self.launcher._game_running():
+            self.show_toast("Tanks Blitz уже запущена.", "info")
+            self._update_play_state()
+            return
 
         exe = None
 
@@ -807,6 +835,7 @@ class MainWindow(QMainWindow):
             except Exception:
                 pass
             launched = self.launcher.launch(exe, image=image, sound=sound)
+        self._game_watch.start()
         if not launched:
             self._launch_problem(
                 "Игра уже запускается",
