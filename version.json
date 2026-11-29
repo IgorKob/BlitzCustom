@@ -1,7 +1,7 @@
 {
-  "version": "0.7icons3",
-  "published": "2026-11-29T13:07:42Z",
-  "page": "https://github.com/IgorKob/BlitzCustom/releases/tag/v0.7icons3",
-  "installer": "https://github.com/IgorKob/BlitzCustom/releases/download/v0.7icons3/BlitzCustom-Setup-0.7icons3.exe",
-  "notes": "Без горизонтальной прокрутки, живой процент и ползунки без колеса мыши."
+  "version": "0.7icons4",
+  "published": "2026-11-29T13:15:26Z",
+  "page": "https://github.com/IgorKob/BlitzCustom/releases/tag/v0.7icons4",
+  "installer": "https://github.com/IgorKob/BlitzCustom/releases/download/v0.7icons4/BlitzCustom-Setup-0.7icons4.exe",
+  "notes": "Сетка плиток выровнена по центру."
 }

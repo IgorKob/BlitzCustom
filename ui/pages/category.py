@@ -324,7 +324,7 @@ class CategoryPage(Page):
             card = ResourceCard(self, entry)
             self.grid.addWidget(card, index // columns, index % columns)
             self._cards.append(card)
-        self.grid.setAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignTop)
+        self.grid.setAlignment(Qt.AlignmentFlag.AlignHCenter | Qt.AlignmentFlag.AlignTop)
         try:
             scale = float(self.controller.settings.get("tile_size", 1.0))
         except (TypeError, ValueError):
