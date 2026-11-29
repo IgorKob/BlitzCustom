@@ -140,6 +140,33 @@ class SettingsPage(Page):
         game_section.row("Автозапуск боя", self.auto_play_check)
         self.add(game_section)
 
+        # --- отображение ---
+        display = _Section(self, "Отображение списков",
+                           "Как показывать карточки ресурсов")
+        self.list_mode_box = QComboBox(self)
+        self.list_mode_box.setFixedHeight(36)
+        self.list_mode_box.setMaximumWidth(380)
+        self.list_mode_box.addItem("Бесконечный скролл", "infinite")
+        self.list_mode_box.addItem("Порциями с кнопкой «Показать ещё»", "paged")
+        self.list_mode_box.currentIndexChanged.connect(self._save_display)
+        display.row("Режим списка", self.list_mode_box)
+
+        self.tile_slider = QSlider(Qt.Orientation.Horizontal, self)
+        self.tile_slider.setRange(80, 150)
+        self.tile_slider.setValue(100)
+        self.tile_slider.valueChanged.connect(self._save_display)
+        self.tile_hint = QLabel("100 %")
+        self.tile_hint.setFont(theme.font(8))
+        self.tile_hint.setStyleSheet(f"color: {theme.C_TEXT_MUTED};")
+        display.row("Размер плиток", self.tile_slider)
+        display.row("Масштаб", self.tile_hint)
+
+        self.check_updates_button = GhostButton("Проверить обновления", self,
+                                                icon="refresh", height=36)
+        self.check_updates_button.clicked.connect(self._check_updates_now)
+        display.row("Обновления", self.check_updates_button)
+        self.add(display)
+
         # --- обработка ---
         processing = _Section(self, "Обработка изображений",
                               "Как подгонять ваше изображение под размер игрового файла")
@@ -293,6 +320,16 @@ class SettingsPage(Page):
                 exe_path = ""
         self.exe_edit.setText(exe_path)
         self.auto_play_check.setChecked(bool(settings.get("auto_play", False)))
+        mode = str(settings.get("list_mode", "infinite"))
+        for index in range(self.list_mode_box.count()):
+            if self.list_mode_box.itemData(index) == mode:
+                self.list_mode_box.setCurrentIndex(index)
+                break
+        try:
+            self.tile_slider.setValue(int(float(settings.get("tile_size", 1.0)) * 100))
+        except (TypeError, ValueError):
+            self.tile_slider.setValue(100)
+        self.tile_hint.setText(f"{self.tile_slider.value()} %")
         self.experimental_check.setChecked(
             bool(settings.get("sound_experimental", False)))
         self.backup_check.blockSignals(False)
@@ -342,6 +379,18 @@ class SettingsPage(Page):
         self._check_process.started.connect(
             lambda: self.check_result.setText("Запуск прошёл успешно"))
         self._check_process.start(raw, [])
+
+    def _save_display(self) -> None:
+        mode = self.list_mode_box.currentData() or "infinite"
+        self.controller.settings.set("list_mode", mode)
+        self.controller.settings.set("tile_size", self.tile_slider.value() / 100)
+        self.controller.settings.save()
+        self.tile_hint.setText(f"{self.tile_slider.value()} %")
+
+    def _check_updates_now(self) -> None:
+        checker = getattr(self.window, "_check_updates", None)
+        if callable(checker):
+            checker(force=True)
 
     def _save_auto_play(self) -> None:
         self.controller.settings.set("auto_play", self.auto_play_check.isChecked())

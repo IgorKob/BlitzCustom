@@ -38,8 +38,13 @@ class ResourceCard(GlassPanel):
         self.page = page
         self.entry = entry
         self.code = entry["id"]
-        self.setMinimumHeight(196)
-        self.setMinimumWidth(220)
+        try:
+            scale = float(page.controller.settings.get("tile_size", 1.0))
+        except (TypeError, ValueError):
+            scale = 1.0
+        scale = max(0.8, min(1.5, scale))
+        self.setMinimumHeight(int(196 * scale))
+        self.setMinimumWidth(int(220 * scale))
 
         layout = QVBoxLayout(self)
         layout.setContentsMargins(10, 10, 10, 8)
@@ -216,18 +221,33 @@ class CategoryPage(Page):
 
     def _on_scrolled(self, value: int) -> None:
         """Догружает следующую порцию карточек у нижней кромки списка."""
+        if str(self.controller.settings.get("list_mode", "infinite")) != "infinite":
+            return
         bar = self.scroll.verticalScrollBar()
         if bar.maximum() <= 0:
             return
         if value >= bar.maximum() - 320:
-            if len(self._cards) < getattr(self, "_visible_total", 0):
+            if len(self._cards) < len(getattr(self, "_entries", [])):
                 self._show_more()
-                QTimer.singleShot(60, lambda: self._on_scrolled(
+                QTimer.singleShot(80, lambda: self._on_scrolled(
                     self.scroll.verticalScrollBar().value()))
 
     def _show_more(self) -> None:
-        self._shown += PAGE_SIZE
-        self._rebuild()
+        """Догружает следующую порцию, не пересобирая уже показанные."""
+        start = len(self._cards)
+        end = min(len(self._entries), start + PAGE_SIZE)
+        if start >= end:
+            self.more.setVisible(False)
+            return
+        columns = 4
+        for index in range(start, end):
+            card = ResourceCard(self, self._entries[index])
+            self.grid.addWidget(card, index // columns, index % columns)
+            self._cards.append(card)
+            QTimer.singleShot(10, card.refresh)
+            QTimer.singleShot(40, card.load_thumb)
+        self._shown = end
+        self.more.setVisible(end < len(self._entries))
 
     def _matches(self, entry: dict) -> bool:
         haystack = f"{entry.get('name', '')} {entry.get('rel', '')}".lower()
@@ -260,6 +280,7 @@ class CategoryPage(Page):
 
         visible = [entry for entry in items if self._matches(entry)]
         visible.sort(key=lambda entry: entry.get("name", ""))
+        self._entries = visible
         page = visible[: self._shown]
 
         columns = 4

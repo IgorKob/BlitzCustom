@@ -737,9 +737,9 @@ class MainWindow(QMainWindow):
                 return path
         return None
 
-    def _check_updates(self) -> None:
+    def _check_updates(self, force: bool = False) -> None:
         """Проверяет свежий релиз на GitHub и предлагает обновиться."""
-        if not self.controller.settings.get("update_check", True):
+        if not force and not self.controller.settings.get("update_check", True):
             return
         from .update import UpdateChecker
         self._updater = UpdateChecker(self)

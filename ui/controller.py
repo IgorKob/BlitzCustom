@@ -136,6 +136,7 @@ class AppController(QObject):
     detect_finished = Signal()
     images_scanned = Signal()
     assignments_changed = Signal()
+    display_changed = Signal()
     apply_progress = Signal(int, int)
     apply_finished = Signal(object)
     restore_finished = Signal(object)
