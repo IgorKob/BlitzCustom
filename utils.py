@@ -9,9 +9,9 @@ import time
 from pathlib import Path
 
 APP_NAME = "BlitzCustom"
-APP_VERSION = "0.7h"
-BUILD_STAMP = "29.11 20:39"
-BUILD_TIME = "2026-11-29T17:39:35"
+APP_VERSION = "0.7i"
+BUILD_STAMP = "29.11 22:06"
+BUILD_TIME = "2026-11-29T19:06:00"
 LOG = logging.getLogger("blitz")
 
 _data_dir_cache: Path | None = None
@@ -115,15 +115,21 @@ def setup_logging() -> Path:
     """Логи в logs/, файл на каждый запуск + очистка старых.
 
     Вызывается и из main.py, и из ui.app.run(): повторный вызов не должен
-    открывать второй файл и терять уже записанное.
+    открывать второй файл и терять уже записанное. Если папка логов недоступна
+    на запись, приложение всё равно запускается — только без файла.
     """
     existing = getattr(LOG, "_blitz_log_file", None)
     if existing is not None:
         return existing
 
-    log_dir = subdir("logs")
     stamp = time.strftime("%Y%m%d_%H%M%S")
-    log_file = log_dir / f"blitz_{stamp}.log"
+    log_dir: Path | None = None
+    log_file: Path | None = None
+    note = ""
+    try:
+        log_dir = subdir("logs")
+    except OSError:
+        log_dir = None
 
     LOG.setLevel(logging.DEBUG)
     for handler in list(LOG.handlers):
@@ -133,27 +139,38 @@ def setup_logging() -> Path:
             LOG.removeHandler(handler)
     fmt = logging.Formatter("%(asctime)s [%(levelname)s] %(name)s: %(message)s", "%H:%M:%S")
 
-    fh = logging.FileHandler(log_file, encoding="utf-8")
-    fh.setFormatter(fmt)
-    LOG.addHandler(fh)
+    if log_dir is not None:
+        candidate = log_dir / f"blitz_{stamp}.log"
+        try:
+            fh = logging.FileHandler(candidate, encoding="utf-8")
+        except OSError as exc:
+            # папку могли создать с правами администратора: без лога, но живы
+            note = f"лог недоступен: {exc}"
+        else:
+            fh.setFormatter(fmt)
+            LOG.addHandler(fh)
+            log_file = candidate
 
     if sys.stdout is not None:
         sh = logging.StreamHandler(sys.stdout)
         sh.setFormatter(fmt)
         LOG.addHandler(sh)
 
-    # Чистим логи старше 30 дней
-    try:
-        cutoff = time.time() - 30 * 86400
-        for old in log_dir.glob("blitz_*.log"):
-            if old.stat().st_mtime < cutoff:
-                old.unlink(missing_ok=True)
-    except OSError:
-        pass
+    if log_dir is not None:
+        # Чистим логи старше 30 дней
+        try:
+            cutoff = time.time() - 30 * 86400
+            for old in log_dir.glob("blitz_*.log"):
+                if old.stat().st_mtime < cutoff:
+                    old.unlink(missing_ok=True)
+        except OSError:
+            pass
 
-    LOG._blitz_log_file = log_file      # type: ignore[attr-defined]
+    LOG._blitz_log_file = log_file or Path(os.devnull)   # type: ignore[attr-defined]
     LOG.info("=== %s v%s ===", APP_NAME, APP_VERSION)
-    return log_file
+    if note:
+        LOG.warning(note)
+    return LOG._blitz_log_file
 
 
 def sha256_file(path: Path) -> str:

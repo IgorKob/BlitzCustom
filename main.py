@@ -2,8 +2,9 @@
 from __future__ import annotations
 
 import sys
+from pathlib import Path
 
-from utils import APP_NAME, LOG, setup_logging
+from utils import APP_NAME, APP_VERSION, LOG, setup_logging
 
 
 def _say(text: str) -> None:
@@ -44,10 +45,61 @@ def diagnose() -> int:
     return 0 if info.found else 1
 
 
+def _frozen_name() -> str:
+    """Имя файла, которым запущена сборка (в исходниках — пусто)."""
+    if getattr(sys, "frozen", False):
+        return Path(sys.executable).name.lower()
+    return ""
+
+
+def _is_setup_name(name: str) -> bool:
+    """BlitzCustom-Setup-0.7h.exe — это установщик, а не приложение."""
+    stem = Path(name).stem.lower()
+    return "setup" in stem or "install" in stem
+
+
+def _wants_setup() -> bool:
+    if "--install" in sys.argv or "--setup" in sys.argv:
+        return True
+    if "--uninstall" in sys.argv:
+        return False
+    name = _frozen_name()
+    return _is_setup_name(name) if name else False
+
+
+def _wants_uninstall() -> bool:
+    if "--uninstall" in sys.argv:
+        return True
+    name = _frozen_name()
+    return name.startswith("uninstall") if name else False
+
+
+def _arg_value(flag: str) -> str:
+    """Значение аргумента вида --dir "C:\\path"."""
+    if flag not in sys.argv:
+        return ""
+    index = sys.argv.index(flag) + 1
+    return sys.argv[index] if index < len(sys.argv) else ""
+
+
 def main() -> int:
     setup_logging()
     if "--diagnose" in sys.argv:
         return diagnose()
+
+    if _wants_uninstall() or _wants_setup():
+        from ui.setup_ui import run_setup
+
+        uninstall = _wants_uninstall()
+        target = _arg_value("--dir")
+        silent = "--silent" in sys.argv or "/S" in sys.argv
+        return run_setup(
+            "uninstall" if uninstall else "install",
+            target=Path(target) if target else None,
+            version=APP_VERSION,
+            silent=silent,
+        )
+
     try:
         from ui.app import run as run_ui
         run_ui()

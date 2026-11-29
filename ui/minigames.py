@@ -445,8 +445,12 @@ class Snake(MiniGame):
             self.obstacles.add((row, col))
 
     def _new_food(self) -> tuple[int, int]:
+        # занятые клетки — множеством: иначе каждый съеденный плод
+        # перебирает 225 клеток и ищет их в растущем списке тела (O(n·m))
+        occupied = set(self.body)
+        occupied.update(self.obstacles)
         free = [(r, c) for r in range(self.SIZE) for c in range(self.SIZE)
-                if (r, c) not in self.body and (r, c) not in self.obstacles]
+                if (r, c) not in occupied]
         return random.choice(free) if free else (0, 0)
 
     def set_speed(self, value: float) -> None:
@@ -493,7 +497,7 @@ class Snake(MiniGame):
                 return
         else:
             new_head = (new_head[0] % self.SIZE, new_head[1] % self.SIZE)
-        if new_head in self.body[:-1] or new_head in self.obstacles:
+        if self._body_hit(new_head) or new_head in self.obstacles:
             self._die()
             return
         self.body.insert(0, new_head)
@@ -504,6 +508,16 @@ class Snake(MiniGame):
         else:
             self.body.pop()
         self.update()
+
+    def _body_hit(self, cell: tuple[int, int]) -> bool:
+        """Столкновение с телом: клетка хвоста освобождается в этот же тик.
+
+        Вариант без среза self.body[:-1]: срез создавал копию списка
+        на каждом тике, а длина тела растёт всю партию.
+        """
+        if cell not in self.body:
+            return False
+        return self.body.index(cell) != len(self.body) - 1
 
     def _die(self) -> None:
         self.dead = True

@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from pathlib import Path
+import threading
 
 from PySide6.QtCore import QProcess, QSize, Qt, QTimer, Signal
 from PySide6.QtGui import QColor, QIcon, QPainter, QPixmap
@@ -108,6 +109,8 @@ class GameLauncher(QWidget):
 
     closed = Signal()
     failed = Signal()
+    # результат фоновой проверки «игра запущена»: приходит уже в поток GUI
+    probed = Signal(bool)
 
     def __init__(self, window: QWidget):
         super().__init__(window)
@@ -124,6 +127,42 @@ class GameLauncher(QWidget):
         self._poll = QTimer(self)
         self._poll.setInterval(1200)
         self._poll.timeout.connect(self._check_running)
+        # последний известный результат проверки и признак идущего опроса
+        self.game_running = False
+        self._probe_busy = False
+        self._probe_dirty = False
+
+    # -------------------------------------------------- проверка процессов
+    def probe_async(self) -> bool:
+        """Возвращает последнее известное состояние и запускает фоновый опрос.
+
+        `tasklist` на слабой машине идёт 350-450 мс: в главном потоке это
+        заметный рывок каждые несколько секунд (именно из-за него «пролагивала»
+        змейка). Поэтому опрос всегда идёт в отдельном потоке.
+        """
+        if self._probe_busy:
+            self._probe_dirty = True
+        else:
+            self._probe_busy = True
+            threading.Thread(target=self._probe_worker, daemon=True).start()
+        return self.game_running
+
+    def _probe_worker(self) -> None:
+        try:
+            found = bool(self._running_processes())
+        except Exception:      # noqa: BLE001 - опрос не должен ломать интерфейс
+            found = False
+        self.game_running = found
+        self._probe_busy = False
+        repeat = self._probe_dirty
+        self._probe_dirty = False
+        try:
+            self.probed.emit(found)
+        except RuntimeError:      # окно уже закрыли
+            return
+        if repeat:
+            self.probe_async()
+
 
     # ------------------------------------------------------------ трей
     def ensure_tray(self) -> QSystemTrayIcon | None:
@@ -266,14 +305,15 @@ class GameLauncher(QWidget):
         return bool(self._running_processes())
 
     def _check_running(self) -> None:
-        """Ждёт появления и завершения процесса игры."""
+        """Ждёт появления и завершения процесса игры (без блокировки окна)."""
         import logging
         log = logging.getLogger("blitz")
         self._poll_ticks += 1
-        running = self._game_running()
+        # опрос идёт в фоне: результат придёт сигналом probed
+        self.probe_async()
+        running = self.game_running
         if running and not self._seen_game:
-            logging.getLogger("blitz").info(
-                "Найден процесс игры: %s", ", ".join(self._running_processes()))
+            log.info("Найден процесс игры")
         if running:
             self._seen_game = True
             self._on_started()

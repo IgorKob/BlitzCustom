@@ -628,10 +628,12 @@ class MainWindow(QMainWindow):
         root.addWidget(self.statusbar)
 
         self.launcher = GameLauncher(self)
+        # результат фоновой проверки процессов приходит сигналом
+        self.launcher.probed.connect(self._apply_play_state)
 
-        # раз в две секунды проверяем, запущена ли игра
+        # проверяем, запущена ли игра: редко, когда игры нет, чаще — когда идёт
         self._game_watch = QTimer(self)
-        self._game_watch.setInterval(2000)
+        self._game_watch.setInterval(6000)
         self._game_watch.timeout.connect(self._update_play_state)
         self._game_running = False
 
@@ -858,11 +860,18 @@ class MainWindow(QMainWindow):
         self._update_dialog = dialog
 
     def _update_play_state(self) -> None:
-        """Обновляет кнопку «Играть» по факту запущенной игры."""
+        """Обновляет кнопку «Играть» по факту запущенной игры.
+
+        Проверка процессов идёт в фоне (tasklist занимает до полусекунды),
+        иначе каждые несколько секунд окно подвисало — это было заметно
+        и в мини-играх, и при наборе текста в поиске.
+        """
         try:
-            running = self._detect_game_running()
-        except Exception:
-            running = False
+            self._apply_play_state(self.launcher.probe_async())
+        except Exception:      # noqa: BLE001 - проверка не должна ломать окно
+            self._apply_play_state(False)
+
+    def _apply_play_state(self, running: bool) -> None:
         if running == self._game_running:
             return
         self._game_running = running
@@ -870,26 +879,9 @@ class MainWindow(QMainWindow):
         if page is not None and hasattr(page, "set_game_running"):
             page.set_game_running(running)
         if running:
-            self._game_watch.setInterval(2000)
+            self._game_watch.setInterval(3000)
         else:
-            self._game_watch.setInterval(4000)
-
-    def _detect_game_running(self) -> bool:
-        """Сначала смотрим свой QProcess, и только потом дергаем tasklist.
-
-        Опрос tasklist — это отдельный процесс Windows на каждый тик; если игра
-        уже запущена нами, состояние процесса известно без него.
-        """
-        from PySide6.QtCore import QProcess
-
-        process = getattr(self.launcher, "process", None)
-        if process is not None:
-            try:
-                if process.state() != QProcess.ProcessState.NotRunning:
-                    return True
-            except RuntimeError:
-                pass
-        return self.launcher._game_running()
+            self._game_watch.setInterval(6000)
 
     def play_game(self) -> None:
         """Заставка, запуск игры и возврат окна после выхода."""
@@ -897,7 +889,9 @@ class MainWindow(QMainWindow):
         from pathlib import Path
         log = logging.getLogger("blitz")
         log.info("Нажата кнопка «Играть»")
-        if self._game_running or self.launcher._game_running():
+        # кэш обновляется фоном; точную проверку делаем только по нажатию,
+        # чтобы не платить полусекундой за неё каждые несколько секунд
+        if self.launcher.game_running or self.launcher._game_running():
             self.show_toast("Tanks Blitz уже запущена.", "info")
             self._update_play_state()
             return

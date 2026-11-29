@@ -358,16 +358,45 @@ class GamesPage(Page):
 
         self.mines_tile.clicked.connect(lambda _k: self._open_view(self.mines_view))
         self.snake_tile.clicked.connect(lambda _k: self._open_view(self.snake_view))
+        self._watch_paused = False
 
     def _open_view(self, view: GameScreen) -> None:
         for other in (self.mines_view, self.snake_view):
             if other is not view:
                 other.close_game()
+        self._hold_window_poll(True)
         self.stack.setCurrentWidget(view)
         view.open()
 
     def _show_chooser(self) -> None:
+        self._hold_window_poll(False)
         self.stack.setCurrentIndex(0)
+
+    def _hold_window_poll(self, hold: bool) -> None:
+        """Приостанавливает фоновую проверку игры, пока идёт мини-игра.
+
+        Окно раз в 4 секунды запускает tasklist в главном потоке (~0.4 с
+        на слабой машине): во время змейки это заметный рывок. Пока открыт
+        экран игры, проверка не нужна; после возврата она включается снова.
+        """
+        timer = getattr(self.window, "_game_watch", None)
+        if timer is None or hold == self._watch_paused:
+            return
+        try:
+            if hold:
+                self._watch_paused = bool(timer.isActive())
+                if self._watch_paused:
+                    timer.stop()
+            else:
+                self._watch_paused = False
+                timer.start()
+        except RuntimeError:      # окно уже удалено
+            self._watch_paused = False
+
+    def hideEvent(self, event) -> None:
+        # ушли со страницы — фоновая проверка игры должна снова работать
+        self._hold_window_poll(False)
+        super().hideEvent(event)
 
     def resizeEvent(self, event) -> None:
         super().resizeEvent(event)
