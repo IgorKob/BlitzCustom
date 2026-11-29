@@ -20,7 +20,7 @@ from PySide6.QtWidgets import (
 
 from .. import theme
 from ..animations import MODE_FULL, MODE_OFF, MODE_REDUCED, MOTION
-from ..widgets import GhostButton, GlassPanel
+from ..widgets import GhostButton, GlassPanel, NoWheelSlider
 from .base import Page
 
 ANIMATION_MODES = [
@@ -159,19 +159,15 @@ class SettingsPage(Page):
         # --- отображение ---
         display = _Section(self, "Отображение списков",
                            "Как показывать карточки ресурсов")
-        self.tile_slider = QSlider(Qt.Orientation.Horizontal, self)
+        self.tile_slider = NoWheelSlider(Qt.Orientation.Horizontal, self)
         self.tile_slider.setRange(50, 200)
         self.tile_slider.setValue(100)
-        self.tile_slider.valueChanged.connect(self._mark_dirty)
+        self.tile_slider.valueChanged.connect(self._on_tile_changed)
         self.tile_hint = QLabel("100 %")
         self.tile_hint.setFont(theme.font(8))
         self.tile_hint.setStyleSheet(f"color: {theme.C_TEXT_MUTED};")
         display.row("Размер плиток", self.tile_slider)
         display.row("Масштаб", self.tile_hint)
-
-        self.h_scroll_check = QCheckBox("Горизонтальная прокрутка списков", self)
-        self.h_scroll_check.stateChanged.connect(self._mark_dirty)
-        display.row("Прокрутка", self.h_scroll_check)
 
         self.add(display)
 
@@ -333,7 +329,6 @@ class SettingsPage(Page):
         except (TypeError, ValueError):
             self.tile_slider.setValue(100)
         self.tile_hint.setText(f"{self.tile_slider.value()} %")
-        self.h_scroll_check.setChecked(bool(settings.get("h_scroll", False)))
         self.experimental_check.setChecked(
             bool(settings.get("sound_experimental", False)))
         self.backup_check.blockSignals(False)
@@ -405,10 +400,13 @@ class SettingsPage(Page):
         self.controller.display_changed.emit()
         self.window.show_toast("Настройки применены", "ok")
 
+    def _on_tile_changed(self, value: int) -> None:
+        self.tile_hint.setText(f"{value} %")
+        self._mark_dirty()
+
     def _save_display(self) -> None:
         self.controller.settings.set("list_mode", "infinite")
         self.controller.settings.set("tile_size", self.tile_slider.value() / 100)
-        self.controller.settings.set("h_scroll", self.h_scroll_check.isChecked())
         self.controller.settings.save()
         self.tile_hint.setText(f"{self.tile_slider.value()} %")
 

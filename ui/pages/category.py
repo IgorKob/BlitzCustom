@@ -44,15 +44,15 @@ class ResourceCard(GlassPanel):
             scale = 1.0
         scale = max(0.5, min(2.0, scale))
         self.tile_scale = scale
-        self.setFixedHeight(int(196 * scale))
-        self.setFixedWidth(int(220 * scale))
+        self.setFixedHeight(max(150, int(196 * scale)))
+        self.setFixedWidth(max(160, int(220 * scale)))
 
         layout = QVBoxLayout(self)
         layout.setContentsMargins(10, 10, 10, 8)
         layout.setSpacing(6)
 
         self.thumb = Thumb(self, radius=9, placeholder="нет файла")
-        self.thumb.setFixedHeight(int(88 * getattr(self, "tile_scale", 1.0)))
+        self.thumb.setFixedHeight(max(56, int(88 * getattr(self, "tile_scale", 1.0))))
         layout.addWidget(self.thumb)
 
         title_row = QHBoxLayout()
@@ -232,10 +232,7 @@ class CategoryPage(Page):
                     self.scroll.verticalScrollBar().value()))
 
     def _apply_scroll_mode(self) -> None:
-        horizontal = bool(self.controller.settings.get("h_scroll", False))
-        self.scroll.setHorizontalScrollBarPolicy(
-            Qt.ScrollBarPolicy.ScrollBarAsNeeded if horizontal
-            else Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self.scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         # вертикальная полоса всегда на месте — сетка не «прыгает»
         self.scroll.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOn)
 
@@ -334,13 +331,8 @@ class CategoryPage(Page):
             scale = 1.0
         card_width = int(220 * max(0.5, min(2.0, scale)))
         content_width = columns * (card_width + 10)
-        if bool(self.controller.settings.get("h_scroll", False)):
-            # фиксируем ширину содержимого, чтобы появился горизонтальный скролл
-            self.grid_host.setFixedWidth(content_width)
-            self.content.setMinimumWidth(content_width + 40)
-        else:
-            self.grid_host.setMinimumWidth(0)
-            self.grid_host.setMaximumWidth(16777215)
+        self.grid_host.setMinimumWidth(0)
+        self.grid_host.setMaximumWidth(16777215)
         self._visible_total = len(visible)
         self._update_notice(len(visible))
         self._schedule_thumbs()

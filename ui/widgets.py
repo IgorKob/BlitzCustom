@@ -36,6 +36,7 @@ from PySide6.QtWidgets import (
     QGraphicsDropShadowEffect,
     QLabel,
     QSizePolicy,
+    QSlider,
     QVBoxLayout,
     QWidget,
 )
@@ -1269,3 +1270,13 @@ class GradientTitle(QWidget):
         painter.drawPath(path)
         painter.fillPath(path, gradient)
         painter.end()
+
+
+class NoWheelSlider(QSlider):
+    """Ползунок, который не реагирует на колесо мыши (иначе скролл страницы ломается)."""
+
+    def __init__(self, orientation=Qt.Orientation.Horizontal, parent=None):
+        super().__init__(orientation, parent)
+
+    def wheelEvent(self, event) -> None:      # noqa: N802 - API Qt
+        event.ignore()

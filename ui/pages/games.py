@@ -17,7 +17,7 @@ from PySide6.QtWidgets import (
 
 from .. import theme
 from ..minigames import Minesweeper, Snake
-from ..widgets import GhostButton, draw_icon, rounded_path
+from ..widgets import GhostButton, NoWheelSlider, draw_icon, rounded_path
 from .base import Page
 
 
@@ -144,7 +144,7 @@ class ControlPanel(QWidget):
 
             self.density_label = QLabel("Плотность: 3", self)
             layout.addWidget(self.density_label)
-            self.density = QSlider(Qt.Orientation.Horizontal, self)
+            self.density = NoWheelSlider(Qt.Orientation.Horizontal, self)
             self.density.setRange(0, 10)
             self.density.setValue(3)
             self.density.valueChanged.connect(self._change_density)
@@ -152,7 +152,7 @@ class ControlPanel(QWidget):
 
             self.speed_label = QLabel("Скорость: 1.0×", self)
             layout.addWidget(self.speed_label)
-            self.speed = QSlider(Qt.Orientation.Horizontal, self)
+            self.speed = NoWheelSlider(Qt.Orientation.Horizontal, self)
             self.speed.setRange(1, 50)
             self.speed.setValue(10)
             self.speed.valueChanged.connect(self._change_speed)
