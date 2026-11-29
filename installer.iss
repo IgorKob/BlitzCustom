@@ -18,7 +18,7 @@ DefaultDirName={localappdata}\Programs\{#AppName}
 DefaultGroupName={#AppName}
 DisableProgramGroupPage=yes
 DisableDirPage=no
-PrivilegesRequired=lowest
+PrivilegesRequired=admin
 OutputDir=dist
 OutputBaseFilename=BlitzCustom-Setup-{#AppVersion}
 SetupIconFile=assets\icon.ico
@@ -29,7 +29,7 @@ SolidCompression=yes
 WizardStyle=modern
 WizardImageFile=assets\wizard.bmp
 WizardSmallImageFile=assets\wizard-small.bmp
-CloseApplications=yes
+CloseApplications=force
 RestartApplications=no
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
@@ -55,3 +55,31 @@ Filename: "{app}\{#AppExe}"; Description: "{cm:LaunchProgram,{#AppName}}"; Flags
 
 [UninstallDelete]
 Type: filesandordirs; Name: "{app}\.blc_runtime"
+
+[Code]
+{ Перед копированием файлов закрываем запущенную программу: иначе Windows
+  не даёт заменить занятый exe и установка падает с «Отказано в доступе». }
+procedure StopRunningApp();
+var
+  ResultCode: Integer;
+  I: Integer;
+begin
+  for I := 1 to 3 do
+  begin
+    Exec(ExpandConstant('{sys}\taskkill.exe'), '/IM {#AppExe} /F /T',
+         '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
+    Sleep(600);
+  end;
+  Sleep(400);
+end;
+
+procedure CurStepChanged(CurStep: TSetupStep);
+begin
+  if CurStep = ssInstall then
+    StopRunningApp();
+end;
+
+function InitializeSetup(): Boolean;
+begin
+  Result := True;
+end;
