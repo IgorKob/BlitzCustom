@@ -597,6 +597,7 @@ class GameTile(QWidget):
 
         self._snapshot = None
         self._snapshot_for = None
+        game.hide()
 
         self.play_button = QPushButton("Поиграть", self)
         self.play_button.setCursor(Qt.CursorShape.PointingHandCursor)
@@ -659,13 +660,18 @@ class GameTile(QWidget):
         if pixmap.isNull():
             self._snapshot = None
             return
-        small = pixmap.scaled(max(1, pixmap.width() // 12),
-                              max(1, pixmap.height() // 12),
+        small = pixmap.scaled(max(2, pixmap.width() // 26),
+                              max(2, pixmap.height() // 26),
                               Qt.AspectRatioMode.IgnoreAspectRatio,
                               Qt.TransformationMode.SmoothTransformation)
-        self._snapshot = small.scaled(pixmap.size(),
-                                      Qt.AspectRatioMode.IgnoreAspectRatio,
-                                      Qt.TransformationMode.SmoothTransformation)
+        blurred = small.scaled(pixmap.size(),
+                               Qt.AspectRatioMode.IgnoreAspectRatio,
+                               Qt.TransformationMode.SmoothTransformation)
+        # легкое затемнение, чтобы кнопка «Поиграть» читалась
+        painter = QPainter(blurred)
+        painter.fillRect(blurred.rect(), QColor(10, 6, 24, 90))
+        painter.end()
+        self._snapshot = blurred
         self._snapshot_for = self.size()
 
     def paintEvent(self, event) -> None:

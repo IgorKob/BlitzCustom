@@ -49,48 +49,28 @@ def run() -> int:
 
     from .window import NAV_ITEMS
 
-    # Сначала прогреваем только первые по важности страницы: полный прогрев
-    # всех занимает секунды, а запуск не должен ждать.
-    warm_order = ["home", "maps", "sounds", "settings"]
-    warm_order += [key for key, _t, _i in NAV_ITEMS if key not in warm_order]
-
-    def warm(page_key: str, switch: bool = True) -> bool:
+    # Прогреваем только главную: остальные страницы создаются при открытии.
+    def warm(page_key: str) -> bool:
         page = window.pages.get(page_key)
         if page is None:
             return False
         try:
-            if switch:
-                window.stack.setCurrentWidget(page)
+            window.stack.setCurrentWidget(page)
             app.processEvents()
             pixmap = QPixmap(page.size())
             pixmap.fill(Qt.GlobalColor.transparent)
             page.render(pixmap)
             return True
-        except Exception:      # noqa: BLE001 - одна страница не должна ломать запуск
+        except Exception:      # noqa: BLE001 - прогрев не должен ломать запуск
             LOG.exception("Не удалось прогреть страницу %s", page_key)
             return False
 
-    first_batch = warm_order[:1]
-    for index, page_key in enumerate(first_batch):
-        warm(page_key)
-        boot.set_progress(45 + int(45 * (index + 1) / len(first_batch)),
-                          "Подготовка интерфейса")
+    warm("home")
+    boot.set_progress(90, "Подготовка интерфейса")
 
     window.stack.setCurrentWidget(window.pages["home"])
     boot.set_progress(100, "Готово")
 
-    # остальные страницы догреваем уже после запуска, по одной в простое
-    rest = warm_order[1:]
-
-    def warm_next() -> None:
-        if not rest:
-            return
-        # без переключения: пользователь продолжает видеть текущую страницу
-        warm(rest.pop(0), switch=False)
-        QTimer.singleShot(150, warm_next)
-
-    QTimer.singleShot(700, warm_next)
-    # заставка уходит, под ней уже готовое окно
     window.raise_()
     window.activateWindow()
     boot.finish()

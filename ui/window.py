@@ -604,6 +604,7 @@ class MainWindow(QMainWindow):
         self._game_running = False
 
         self.pages: dict[str, QWidget] = {}
+        self._page_factories: dict[str, object] = {}
         self._create_pages()
         # сразу подсвечиваем пункт, который открыт при запуске,
         # а фокус отдаём содержимому — иначе кольцо фокуса висит на пункте меню
@@ -621,39 +622,39 @@ class MainWindow(QMainWindow):
         from .pages.settings import SettingsPage
 
         self.pages["home"] = HomePage(self.controller, self)
-        self.pages["maps"] = MapsPage(self.controller, self)
-        self.pages["garage"] = CategoryPage(
+        self._page_factories["maps"] = lambda: MapsPage(self.controller, self)
+        self._page_factories["garage"] = lambda: CategoryPage(
             self.controller, self, key="garage", title="Ангар",
             subtitle="Фоны ангара и элементы оформления из установленной игры",
             icon="garage")
-        self.pages["elements"] = CategoryPage(
+        self._page_factories["elements"] = lambda: CategoryPage(
             self.controller, self, key="elements", title="Элементы интерфейса",
             subtitle="Иконки, изображения кнопок и панели игрового интерфейса",
             icon="grid")
-        self.pages["other"] = CategoryPage(
+        self._page_factories["other"] = lambda: CategoryPage(
             self.controller, self, key="other", title="Прочие изображения",
             subtitle="Ресурсы, которые не отнесены ни к одной подтверждённой категории",
             icon="image")
-        self.pages["flags"] = CategoryPage(
+        self._page_factories["flags"] = lambda: CategoryPage(
             self.controller, self, key="flags", title="Флаги",
             subtitle="Флаги стран: выбранная картинка применяется ко всем размерам флага",
             icon="shield")
         from .pages.sounds import SoundsPage
-        self.pages["sounds"] = SoundsPage(
+        self._page_factories["sounds"] = lambda: SoundsPage(
             self.controller, self, title="Звуки",
             subtitle="Пакеты звуков игры: прослушивание и замена отдельных звуков")
-        self.pages["camos"] = CategoryPage(
+        self._page_factories["camos"] = lambda: CategoryPage(
             self.controller, self, key="camos", title="Камуфляжи",
             subtitle="Сетка камуфляжа для всех танков: замена применяется ко всем файлам рисунка",
             icon="grid")
-        self.pages["profile"] = CategoryPage(
+        self._page_factories["profile"] = lambda: CategoryPage(
             self.controller, self, key="profile", title="Фоны профиля",
             subtitle="Скачанные фоны профиля из кэша игры — их иконки видно в хранилище",
             icon="spark")
-        self.pages["backups"] = BackupsPage(self.controller, self)
-        self.pages["logs"] = LogsPage(self.controller, self)
-        self.pages["settings"] = SettingsPage(self.controller, self)
-        self.pages["about"] = AboutPage(self.controller, self)
+        self._page_factories["backups"] = lambda: BackupsPage(self.controller, self)
+        self._page_factories["logs"] = lambda: LogsPage(self.controller, self)
+        self._page_factories["settings"] = lambda: SettingsPage(self.controller, self)
+        self._page_factories["about"] = lambda: AboutPage(self.controller, self)
 
         for key, page in self.pages.items():
             self.stack.addWidget(page)
@@ -842,8 +843,21 @@ class MainWindow(QMainWindow):
                 "Предыдущая попытка ещё не завершилась. Подождите пару секунд "
                 "и нажмите «Играть» снова.")
 
-    def navigate(self, key: str) -> None:
+    def _ensure_page(self, key: str) -> QWidget | None:
+        """Создаёт страницу при первом открытии."""
         page = self.pages.get(key)
+        if page is not None:
+            return page
+        factory = self._page_factories.get(key)
+        if factory is None:
+            return None
+        page = factory()
+        self.pages[key] = page
+        self.stack.addWidget(page)
+        return page
+
+    def navigate(self, key: str) -> None:
+        page = self._ensure_page(key)
         if page is None:
             return
         current = self.stack.currentWidget()
