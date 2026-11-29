@@ -1,7 +1,7 @@
 {
-  "version": "0.7icons",
-  "published": "2026-11-29T12:48:06Z",
-  "page": "https://github.com/IgorKob/BlitzCustom/releases/tag/v0.7icons",
-  "installer": "https://github.com/IgorKob/BlitzCustom/releases/download/v0.7icons/BlitzCustom-Setup-0.7icons.exe",
-  "notes": "Чёткие иконки, свои символы у каждой вкладки, убраны кнопки «Показать ещё»."
+  "version": "0.7icons2",
+  "published": "2026-11-29T12:54:08Z",
+  "page": "https://github.com/IgorKob/BlitzCustom/releases/tag/v0.7icons2",
+  "installer": "https://github.com/IgorKob/BlitzCustom/releases/download/v0.7icons2/BlitzCustom-Setup-0.7icons2.exe",
+  "notes": "Иконки снова ровные: исправлено масштабирование при выводе."
 }

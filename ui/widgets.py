@@ -147,7 +147,6 @@ def _icon_pixmap(kind: str, size, color: QColor, stroke: float) -> QPixmap | Non
     scale = 2.5
     pixmap = QPixmap(max(1, int(size.width() * scale)),
                      max(1, int(size.height() * scale)))
-    pixmap.setDevicePixelRatio(scale)
     pixmap.fill(Qt.GlobalColor.transparent)
     painter = QPainter(pixmap)
     painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
@@ -164,7 +163,8 @@ def draw_icon(painter: QPainter, kind: str, rect: QRectF, color: QColor,
     """Рисует иконку из кэша: без повторной векторной отрисовки."""
     pixmap = _icon_pixmap(kind, rect.size(), color, width)
     if pixmap is not None:
-        painter.drawPixmap(int(rect.x()), int(rect.y()), pixmap)
+        painter.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform, True)
+        painter.drawPixmap(rect, pixmap, QRectF(pixmap.rect()))
 
 
 def _draw_icon_paths(painter: QPainter, kind: str, rect: QRectF, color: QColor,
