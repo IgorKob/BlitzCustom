@@ -189,17 +189,29 @@ class GameLauncher(QWidget):
         self._poll.start()
         QTimer.singleShot(2500, self._check_started)
 
-    def _game_running(self) -> bool:
-        """Проверяет, запущен ли процесс игры (по имени)."""
+    # имена процессов, которые означают «игра или её лаунчер запущены»
+    GAME_PROCESSES = ("tanksblitz.exe", "wotb.exe", "wotblitz.exe", "lgc_api.exe")
+
+    def _running_processes(self) -> list[str]:
+        """Список запущенных процессов игры и лаунчера."""
         import subprocess
         try:
             result = subprocess.run(
-                ["tasklist", "/NH", "/FI", "IMAGENAME eq tanksblitz.exe"],
-                capture_output=True, text=True, timeout=4,
+                ["tasklist", "/FO", "CSV", "/NH"],
+                capture_output=True, text=True, timeout=6,
                 creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
-            return "tanksblitz.exe" in (result.stdout or "").lower()
         except (OSError, subprocess.SubprocessError):
-            return False
+            return []
+        found = []
+        for line in (result.stdout or "").splitlines():
+            name = line.split(",")[0].strip('" ').lower()
+            if name in self.GAME_PROCESSES and name != "blitzcustom.exe":
+                found.append(name)
+        return found
+
+    def _game_running(self) -> bool:
+        """Проверяет, запущен ли процесс игры (по имени)."""
+        return bool(self._running_processes())
 
     def _check_running(self) -> None:
         """Ждёт появления и завершения процесса игры."""
@@ -207,6 +219,9 @@ class GameLauncher(QWidget):
         log = logging.getLogger("blitz")
         self._poll_ticks += 1
         running = self._game_running()
+        if running and not self._seen_game:
+            logging.getLogger("blitz").info(
+                "Найден процесс игры: %s", ", ".join(self._running_processes()))
         if running:
             self._seen_game = True
             self._on_started()
