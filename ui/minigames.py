@@ -362,6 +362,8 @@ class Snake(MiniGame):
         self.speed = 1.0
         self.score = 0
         self.obstacles: set[tuple[int, int]] = set()
+        self._board_cache: QPixmap | None = None
+        self._board_for = None
         self._queue: list[tuple[int, int]] = []
         self._timer = QTimer(self)
         self._timer.setInterval(self.BASE_INTERVAL)
@@ -511,22 +513,31 @@ class Snake(MiniGame):
         rect = QRectF(4, 34, side, side)
         step = side / self.SIZE
 
-        painter.setPen(Qt.PenStyle.NoPen)
-        painter.setBrush(QColor(255, 255, 255, 22))
-        painter.drawRoundedRect(rect.adjusted(-4, -4, 4, 4), 10, 10)
-        painter.setPen(QPen(QColor(255, 255, 255, 16), 1))
-        for index in range(1, self.SIZE):
-            painter.drawLine(QPointF(rect.x() + index * step, rect.y()),
-                             QPointF(rect.x() + index * step, rect.bottom()))
-            painter.drawLine(QPointF(rect.x(), rect.y() + index * step),
-                             QPointF(rect.right(), rect.y() + index * step))
-
-        painter.setPen(Qt.PenStyle.NoPen)
-        painter.setBrush(QColor(148, 163, 184, 190))
-        for row, col in self.obstacles:
-            painter.drawRoundedRect(
-                QRectF(rect.x() + col * step + 1.5, rect.y() + row * step + 1.5,
-                       step - 3, step - 3), 4, 4)
+        key = (int(rect.width()), int(rect.height()), len(self.obstacles))
+        if self._board_cache is None or self._board_for != key:
+            board = QPixmap(self.size())
+            board.fill(Qt.GlobalColor.transparent)
+            bp = QPainter(board)
+            bp.setRenderHint(QPainter.RenderHint.Antialiasing, True)
+            bp.setPen(Qt.PenStyle.NoPen)
+            bp.setBrush(QColor(255, 255, 255, 22))
+            bp.drawRoundedRect(rect.adjusted(-4, -4, 4, 4), 10, 10)
+            bp.setPen(QPen(QColor(255, 255, 255, 16), 1))
+            for index in range(1, self.SIZE):
+                bp.drawLine(QPointF(rect.x() + index * step, rect.y()),
+                            QPointF(rect.x() + index * step, rect.bottom()))
+                bp.drawLine(QPointF(rect.x(), rect.y() + index * step),
+                            QPointF(rect.right(), rect.y() + index * step))
+            bp.setPen(Qt.PenStyle.NoPen)
+            bp.setBrush(QColor(148, 163, 184, 190))
+            for row, col in self.obstacles:
+                bp.drawRoundedRect(
+                    QRectF(rect.x() + col * step + 1.5, rect.y() + row * step + 1.5,
+                           step - 3, step - 3), 4, 4)
+            bp.end()
+            self._board_cache = board
+            self._board_for = key
+        painter.drawPixmap(0, 0, self._board_cache)
 
         # тело змейки: градиент от головы к хвосту, скругления крупнее
         total = max(1, len(self.body))

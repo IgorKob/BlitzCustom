@@ -42,7 +42,7 @@ class ResourceCard(GlassPanel):
             scale = float(page.controller.settings.get("tile_size", 1.0))
         except (TypeError, ValueError):
             scale = 1.0
-        scale = max(0.2, min(2.0, scale))
+        scale = max(0.5, min(2.0, scale))
         self.tile_scale = scale
         self.setFixedHeight(int(196 * scale))
         self.setFixedWidth(int(220 * scale))
@@ -300,10 +300,10 @@ class CategoryPage(Page):
             scale = float(self.controller.settings.get("tile_size", 1.0))
         except (TypeError, ValueError):
             scale = 1.0
-        scale = max(0.2, min(2.0, scale))
+        scale = max(0.5, min(2.0, scale))
         card_width = int(220 * scale) + 10
         available = max(self.width() - 48, 400)
-        return max(2, min(24, available // max(60, card_width)))
+        return max(2, min(24, available // max(90, card_width)))
 
     def _rebuild(self) -> None:
         while self.grid.count():
@@ -334,7 +334,7 @@ class CategoryPage(Page):
             scale = float(self.controller.settings.get("tile_size", 1.0))
         except (TypeError, ValueError):
             scale = 1.0
-        card_width = int(220 * max(0.2, min(2.0, scale)))
+        card_width = int(220 * max(0.5, min(2.0, scale)))
         self.grid_host.setMinimumWidth(columns * (card_width + 10))
         self._visible_total = len(visible)
         self._update_notice(len(visible))

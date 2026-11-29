@@ -22,6 +22,7 @@ import utils
 from . import theme
 
 API_URL = "https://api.github.com/repos/IgorKob/BlitzCustom/releases/latest"
+VERSION_URL = "https://raw.githubusercontent.com/IgorKob/BlitzCustom/main/version.json"
 
 
 def _version_tuple(text: str) -> tuple[int, ...]:
@@ -29,9 +30,12 @@ def _version_tuple(text: str) -> tuple[int, ...]:
     result: list[int] = []
     for part in str(text).split("."):
         digits = "".join(ch for ch in part if ch.isdigit())
-        letters = "".join(ch for ch in part if ch.isalpha())
+        letters = "".join(ch for ch in part if ch.isalpha()).lower()
         result.append(int(digits) if digits else 0)
-        result.append(ord(letters[0].lower()) - 96 if letters else 0)
+        # буквы сравниваются как последовательность: g < gfix < h
+        for letter in letters:
+            result.append(ord(letter) - 96)
+        result.append(0)
     return tuple(result) or (0,)
 
 
@@ -45,6 +49,20 @@ class UpdateChecker(QObject):
         threading.Thread(target=self._worker, daemon=True).start()
 
     # ------------------------------------------------------------------
+    def _from_manifest(self) -> dict | None:
+        """Основной путь: version.json в репозитории (без лимитов API)."""
+        request = urllib.request.Request(
+            VERSION_URL, headers={"User-Agent": "BlitzCustom", "Cache-Control": "no-cache"})
+        with urllib.request.urlopen(request, timeout=12) as response:
+            data = json.loads(response.read().decode("utf-8"))
+        return {
+            "tag_name": data.get("version", ""),
+            "body": data.get("notes", ""),
+            "html_url": data.get("page", ""),
+            "assets": [{"name": (data.get("installer", "").rsplit("/", 1) or [""])[-1],
+                        "browser_download_url": data.get("installer", "")}],
+        }
+
     def _from_api(self) -> dict | None:
         request = urllib.request.Request(
             API_URL, headers={"User-Agent": "BlitzCustom",
@@ -68,11 +86,17 @@ class UpdateChecker(QObject):
 
         data: dict | None = None
         reason = ""
+        # 1. version.json — самый быстрый и надёжный путь
         try:
-            data = self._from_api()
-        except Exception as exc:      # noqa: BLE001 - попробуем запасной путь
-            reason = f"api: {exc}"
-            log.warning("Проверка обновлений через API не удалась: %s", exc)
+            data = self._from_manifest()
+        except Exception as exc:      # noqa: BLE001 - пробуем API
+            reason = f"manifest: {exc}"
+            log.warning("Проверка через version.json не удалась: %s", exc)
+            try:
+                data = self._from_api()
+            except Exception as api_exc:   # noqa: BLE001 - пробуем редирект
+                reason += f"; api: {api_exc}"
+                log.warning("Проверка обновлений через API не удалась: %s", api_exc)
 
         if data is not None:
             tag = str(data.get("tag_name") or "").lstrip("vV")
