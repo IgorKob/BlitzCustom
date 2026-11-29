@@ -1,7 +1,7 @@
 {
-  "version": "0.7icons5",
-  "published": "2026-11-29T13:26:31Z",
-  "page": "https://github.com/IgorKob/BlitzCustom/releases/tag/v0.7icons5",
-  "installer": "https://github.com/IgorKob/BlitzCustom/releases/download/v0.7icons5/BlitzCustom-Setup-0.7icons5.exe",
-  "notes": "Сетка подстраивается под ширину окна и не выходит за край."
+  "version": "0.7h",
+  "published": "2026-11-29T17:46:10Z",
+  "page": "https://github.com/IgorKob/BlitzCustom/releases/tag/v0.7h",
+  "installer": "https://github.com/IgorKob/BlitzCustom/releases/download/v0.7h/BlitzCustom-Setup-0.7h.exe",
+  "notes": "Исправление багов: мини-игры (клавиши, пауза, перезапуск), догрузка сетки ресурсов, ширина кнопок, кэш миниатюр, отмена загрузки обновления и аккуратное закрытие приложения."
 }
