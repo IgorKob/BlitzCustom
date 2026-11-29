@@ -364,6 +364,7 @@ NAV_ITEMS = [
     ("backups", "Резервные копии", "clock"),
     ("logs", "Журнал", "clock"),
     ("settings", "Настройки", "gear"),
+    ("updates", "Обновления", "refresh"),
     ("about", "О программе", "info"),
 ]
 
@@ -637,6 +638,7 @@ class MainWindow(QMainWindow):
         from .pages.games import GamesPage
         from .pages.logs import LogsPage
         from .pages.settings import SettingsPage
+        from .pages.updates import UpdatesPage
 
         self.pages["home"] = HomePage(self.controller, self)
         self._page_factories["maps"] = lambda: MapsPage(self.controller, self)
@@ -672,6 +674,7 @@ class MainWindow(QMainWindow):
         self._page_factories["logs"] = lambda: LogsPage(self.controller, self)
         self._page_factories["games"] = lambda: GamesPage(self.controller, self)
         self._page_factories["settings"] = lambda: SettingsPage(self.controller, self)
+        self._page_factories["updates"] = lambda: UpdatesPage(self.controller, self)
         self._page_factories["about"] = lambda: AboutPage(self.controller, self)
 
         for key, page in self.pages.items():
@@ -780,8 +783,35 @@ class MainWindow(QMainWindow):
         from .update import DownloadDialog, UpdateDialog
 
         dialog = UpdateDialog(self, info)
-        if dialog.exec() != QDialog.DialogCode.Accepted:
-            return
+        dialog.setModal(False)
+        dialog.show()
+        dialog.raise_()
+        dialog.activateWindow()
+
+        def on_finished(result):
+            if result != QDialog.DialogCode.Accepted:
+                return
+            target = Path(tempfile.gettempdir()) / (
+                f"BlitzCustom-Setup-{info['version']}.exe")
+            downloader = DownloadDialog(self, info["url"], target)
+            downloader.start()
+            if downloader.exec() == QDialog.DialogCode.Accepted and target.is_file():
+                import subprocess
+                script = Path(tempfile.gettempdir()) / "blitz_update.cmd"
+                script.write_text(
+                    "@echo off\r\n"
+                    "timeout /t 2 /nobreak >nul\r\n"
+                    f'start "" "{target}"\r\n'
+                    'del "%~f0" >nul 2>&1\r\n',
+                    encoding="cp866", errors="ignore")
+                subprocess.Popen(["cmd", "/c", str(script)],
+                                 creationflags=getattr(subprocess, "DETACHED_PROCESS", 0)
+                                 | getattr(subprocess, "CREATE_NO_WINDOW", 0))
+                QApplication.quit()
+
+        dialog.finished.connect(on_finished)
+        self._update_dialog = dialog
+        return
         target = Path(tempfile.gettempdir()) / f"BlitzCustom-Setup-{info['version']}.exe"
         downloader = DownloadDialog(self, info["url"], target)
         downloader.start()
