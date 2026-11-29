@@ -7,15 +7,15 @@ import urllib.request
 from pathlib import Path
 
 from PySide6.QtCore import QObject, Qt, QTimer, Signal
-from PySide6.QtGui import QMovie, QPixmap
+from PySide6.QtGui import QMovie
 from PySide6.QtWidgets import (
     QDialog,
     QHBoxLayout,
     QLabel,
     QProgressBar,
+    QFrame,
     QPushButton,
     QVBoxLayout,
-    QWidget,
 )
 
 import utils
@@ -25,9 +25,14 @@ API_URL = "https://api.github.com/repos/IgorKob/BlitzCustom/releases/latest"
 
 
 def _version_tuple(text: str) -> tuple[int, ...]:
-    raw = "".join(ch for ch in text if ch.isdigit() or ch == ".")
-    parts = [int(part) for part in raw.split(".") if part.isdigit()]
-    return tuple(parts) or (0,)
+    """0.7a -> (0, 0, 7, 1): буква считается младшим разрядом."""
+    result: list[int] = []
+    for part in str(text).split("."):
+        digits = "".join(ch for ch in part if ch.isdigit())
+        letters = "".join(ch for ch in part if ch.isalpha())
+        result.append(int(digits) if digits else 0)
+        result.append(ord(letters[0].lower()) - 96 if letters else 0)
+    return tuple(result) or (0,)
 
 
 class UpdateChecker(QObject):
@@ -41,8 +46,9 @@ class UpdateChecker(QObject):
     def _worker(self) -> None:
         try:
             request = urllib.request.Request(
-                API_URL, headers={"User-Agent": "BlitzCustom", "Accept": "application/vnd.github+json"})
-            with urllib.request.urlopen(request, timeout=12) as response:
+                API_URL, headers={"User-Agent": "BlitzCustom",
+                                  "Accept": "application/vnd.github+json"})
+            with urllib.request.urlopen(request, timeout=15) as response:
                 data = json.loads(response.read().decode("utf-8"))
         except Exception:
             return
@@ -69,42 +75,73 @@ class UpdateChecker(QObject):
 
 # --------------------------------------------------------------------------
 class _GlassDialog(QDialog):
-    """Окно в оформлении приложения."""
+    """Своё окно в оформлении приложения: без системной рамки и иконок."""
 
     def __init__(self, parent=None, title: str = ""):
         super().__init__(parent)
         self.setWindowTitle(title)
         self.setModal(True)
-        self.setMinimumWidth(520)
-        self.setStyleSheet(f"""
-            QDialog {{
+        self.setWindowFlags(Qt.WindowType.Dialog | Qt.WindowType.FramelessWindowHint)
+        self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, True)
+        self.setMinimumWidth(540)
+
+        self._outer = QVBoxLayout(self)
+        self._outer.setContentsMargins(0, 0, 0, 0)
+        self._panel = QFrame(self)
+        self._panel.setObjectName("panel")
+        self._panel.setStyleSheet("""
+            QFrame#panel {
                 background: #120B2A;
-                border: 1px solid rgba(196, 181, 253, 0.35);
-                border-radius: 18px;
-            }}
-            QLabel {{ color: #EDE9FE; }}
-            QPushButton {{
+                border: 1px solid rgba(196, 181, 253, 0.40);
+                border-radius: 20px;
+            }
+            QLabel { color: #EDE9FE; }
+            QPushButton {
                 color: #EDE9FE;
                 background: rgba(139, 92, 246, 0.30);
                 border: 1px solid rgba(196, 181, 253, 0.45);
                 border-radius: 12px;
                 padding: 10px 22px;
                 font-weight: 600;
-            }}
-            QPushButton:hover {{ background: rgba(139, 92, 246, 0.50); }}
-            QProgressBar {{
+            }
+            QPushButton:hover { background: rgba(139, 92, 246, 0.55); }
+            QProgressBar {
                 background: rgba(255, 255, 255, 0.12);
                 border: none;
                 border-radius: 6px;
-                height: 10px;
+                min-height: 10px;
+                max-height: 10px;
                 text-align: center;
                 color: transparent;
-            }}
-            QProgressBar::chunk {{
-                background: #A855F7;
-                border-radius: 6px;
-            }}
+            }
+            QProgressBar::chunk { background: #A855F7; border-radius: 6px; }
         """)
+        self._outer.addWidget(self._panel)
+        self.layout = QVBoxLayout(self._panel)
+        self.layout.setContentsMargins(26, 18, 26, 22)
+        self.layout.setSpacing(12)
+
+        # только крестик закрытия
+        top = QHBoxLayout()
+        top.addStretch(1)
+        self.close_button = QPushButton("✕", self._panel)
+        self.close_button.setFixedSize(30, 30)
+        self.close_button.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.close_button.setStyleSheet(
+            "QPushButton { padding: 0; border-radius: 15px; font-size: 14px; }")
+        self.close_button.clicked.connect(self.reject)
+        top.addWidget(self.close_button)
+        self.layout.addLayout(top)
+
+    # перетаскивание за панель
+    def mousePressEvent(self, event) -> None:
+        self._drag = event.globalPosition().toPoint() - self.frameGeometry().topLeft()
+        super().mousePressEvent(event)
+
+    def mouseMoveEvent(self, event) -> None:
+        if getattr(self, "_drag", None) is not None and event.buttons():
+            self.move(event.globalPosition().toPoint() - self._drag)
+        super().mouseMoveEvent(event)
 
 
 class UpdateDialog(_GlassDialog):
@@ -112,109 +149,127 @@ class UpdateDialog(_GlassDialog):
 
     def __init__(self, parent, info: dict):
         super().__init__(parent, "Доступно обновление")
-        layout = QVBoxLayout(self)
-        layout.setContentsMargins(26, 24, 26, 20)
-        layout.setSpacing(12)
 
-        title = QLabel(f"Вышла версия {info['version']}", self)
+        title = QLabel(f"Вышла версия {info['version']}", self._panel)
         title.setFont(theme.font(15, theme.QFont.Weight.DemiBold))
-        layout.addWidget(title)
+        self.layout.addWidget(title)
 
         text = QLabel("Обновить программу сейчас? Все настройки и резервные "
-                      "копии сохранятся.", self)
+                      "копии сохранятся.", self._panel)
         text.setWordWrap(True)
         text.setStyleSheet("color: rgba(237, 233, 254, 0.75);")
-        layout.addWidget(text)
+        self.layout.addWidget(text)
 
         if info.get("notes"):
-            notes = QLabel(info["notes"], self)
+            notes = QLabel(info["notes"], self._panel)
             notes.setWordWrap(True)
             notes.setMaximumHeight(120)
             notes.setStyleSheet("color: rgba(196, 181, 253, 0.85); font-size: 11px;")
-            layout.addWidget(notes)
+            self.layout.addWidget(notes)
 
         buttons = QHBoxLayout()
         buttons.addStretch(1)
-        later = QPushButton("Позже", self)
+        later = QPushButton("Позже", self._panel)
         later.clicked.connect(self.reject)
         buttons.addWidget(later)
-        update = QPushButton(f"Обновить до {info['version']}", self)
+        update = QPushButton(f"Обновить до {info['version']}", self._panel)
         update.clicked.connect(self.accept)
         buttons.addWidget(update)
-        layout.addLayout(buttons)
+        self.layout.addLayout(buttons)
 
 
 class DownloadDialog(_GlassDialog):
-    """Загрузка обновления с гифкой и прогрессом."""
+    """Загрузка обновления: гифка, прогресс и один крестик для отмены."""
+
+    progress = Signal(int)
+    completed = Signal(bool)
 
     def __init__(self, parent, url: str, target: Path):
         super().__init__(parent, "Обновление BlitzCustom")
         self.url = url
         self.target = target
         self.cancelled = False
-        self.error = ""
+        self.ok = False
 
-        layout = QVBoxLayout(self)
-        layout.setContentsMargins(24, 20, 24, 20)
-        layout.setSpacing(10)
+        self.close_button.clicked.disconnect()
+        self.close_button.clicked.connect(self._cancel)
 
-        self.picture = QLabel(self)
+        self.picture = QLabel(self._panel)
         self.picture.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        self.picture.setFixedHeight(220)
-        gif = utils.assets_dir() / "update.gif"
+        self.picture.setFixedHeight(230)
+        gif = Path("assets/update.gif")
+        if not gif.is_file():
+            gif = utils.assets_dir() / "update.gif"
         if gif.is_file():
             self._movie = QMovie(str(gif))
             self._movie.jumpToFrame(0)
             frame = self._movie.currentPixmap().size()
             if frame.height() > 0:
-                scale = 220 / frame.height()
-                self._movie.setScaledSize(frame * scale)
+                self._movie.setScaledSize(frame * (230 / frame.height()))
             self.picture.setMovie(self._movie)
             self._movie.start()
-        layout.addWidget(self.picture)
+        self.layout.addWidget(self.picture)
 
-        caption = QLabel("Программа обновляется, подожди, будь медленнее…", self)
+        caption = QLabel("Программа обновляется, подожди, будь медленнее…",
+                         self._panel)
         caption.setAlignment(Qt.AlignmentFlag.AlignCenter)
         caption.setFont(theme.font(11, theme.QFont.Weight.DemiBold))
         caption.setWordWrap(True)
-        layout.addWidget(caption)
+        self.layout.addWidget(caption)
 
-        self.bar = QProgressBar(self)
+        self.bar = QProgressBar(self._panel)
         self.bar.setRange(0, 100)
         self.bar.setValue(0)
-        layout.addWidget(self.bar)
+        self.layout.addWidget(self.bar)
 
-        self.status = QLabel("Подключаюсь к GitHub…", self)
+        self.status = QLabel("Подключаюсь к GitHub…", self._panel)
         self.status.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self.status.setStyleSheet("color: rgba(237, 233, 254, 0.65); font-size: 11px;")
-        layout.addWidget(self.status)
+        self.layout.addWidget(self.status)
+
+        # сигналы из фонового потока приходят в GUI безопасно
+        self.progress.connect(self._on_progress)
+        self.completed.connect(self._on_completed)
+
+    # ------------------------------------------------------------------
+    def _cancel(self) -> None:
+        self.cancelled = True
+        self.reject()
 
     def start(self) -> None:
         threading.Thread(target=self._download, daemon=True).start()
 
     def _download(self) -> None:
         try:
-            request = urllib.request.Request(self.url, headers={"User-Agent": "BlitzCustom"})
-            with urllib.request.urlopen(request, timeout=60) as response:
+            request = urllib.request.Request(
+                self.url, headers={"User-Agent": "BlitzCustom"})
+            with urllib.request.urlopen(request, timeout=120) as response:
                 total = int(response.headers.get("Content-Length") or 0)
                 done = 0
                 with open(self.target, "wb") as handle:
                     while True:
                         if self.cancelled:
                             return
-                        chunk = response.read(65536)
+                        chunk = response.read(262144)
                         if not chunk:
                             break
                         handle.write(chunk)
                         done += len(chunk)
                         if total:
-                            percent = int(done * 100 / total)
-                            QTimer.singleShot(0, lambda p=percent: self._progress(p))
-            QTimer.singleShot(0, self.accept)
+                            self.progress.emit(int(done * 100 / total))
+            self.ok = True
+            self.completed.emit(True)
         except Exception as exc:          # noqa: BLE001 - покажем ошибку
             self.error = str(exc)
-            QTimer.singleShot(0, self.reject)
+            self.completed.emit(False)
 
-    def _progress(self, percent: int) -> None:
+    def _on_progress(self, percent: int) -> None:
         self.bar.setValue(percent)
         self.status.setText(f"Скачано {percent}%")
+
+    def _on_completed(self, ok: bool) -> None:
+        if ok:
+            self.status.setText("Готово, запускаю установщик…")
+            QTimer.singleShot(400, self.accept)
+        else:
+            self.status.setText(f"Ошибка загрузки: {getattr(self, 'error', '')}")

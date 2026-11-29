@@ -233,21 +233,35 @@ class CategoryPage(Page):
                     self.scroll.verticalScrollBar().value()))
 
     def _show_more(self) -> None:
-        """Догружает следующую порцию, не пересобирая уже показанные."""
+        """Догружает карточки маленькими порциями, чтобы не подвешивать окно."""
+        if getattr(self, "_loading", False):
+            return
         start = len(self._cards)
-        end = min(len(self._entries), start + PAGE_SIZE)
-        if start >= end:
+        if start >= len(self._entries):
             self.more.setVisible(False)
             return
-        columns = 4
-        for index in range(start, end):
-            card = ResourceCard(self, self._entries[index])
-            self.grid.addWidget(card, index // columns, index % columns)
-            self._cards.append(card)
-            QTimer.singleShot(10, card.refresh)
-            QTimer.singleShot(40, card.load_thumb)
-        self._shown = end
-        self.more.setVisible(end < len(self._entries))
+        self._loading = True
+        self._pending = min(len(self._entries), start + PAGE_SIZE)
+
+        def add_batch() -> None:
+            columns = 4
+            added = 0
+            while len(self._cards) < self._pending and added < 6:
+                index = len(self._cards)
+                card = ResourceCard(self, self._entries[index])
+                self.grid.addWidget(card, index // columns, index % columns)
+                self._cards.append(card)
+                QTimer.singleShot(10, card.refresh)
+                QTimer.singleShot(40, card.load_thumb)
+                added += 1
+            self._shown = len(self._cards)
+            if len(self._cards) < self._pending:
+                QTimer.singleShot(16, add_batch)
+            else:
+                self._loading = False
+                self.more.setVisible(len(self._cards) < len(self._entries))
+
+        add_batch()
 
     def _matches(self, entry: dict) -> bool:
         haystack = f"{entry.get('name', '')} {entry.get('rel', '')}".lower()

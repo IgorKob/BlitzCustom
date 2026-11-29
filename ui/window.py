@@ -759,6 +759,7 @@ class MainWindow(QMainWindow):
             return
         target = Path(tempfile.gettempdir()) / f"BlitzCustom-Setup-{info['version']}.exe"
         downloader = DownloadDialog(self, info["url"], target)
+        downloader.start()
         if downloader.exec() == QDialog.DialogCode.Accepted and target.is_file():
             QProcess.startDetached(str(target), [])
             QApplication.quit()
