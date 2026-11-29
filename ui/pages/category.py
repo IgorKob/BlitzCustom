@@ -197,7 +197,11 @@ class CategoryPage(Page):
 
         self.more = GhostButton("Показать ещё", self, height=36)
         self.more.clicked.connect(self._show_more)
+        self.more.hide()
         self.add(self.more, animate=False)
+
+        # бесконечный скролл: карточки добавляются при прокрутке к низу
+        self.scroll.verticalScrollBar().valueChanged.connect(self._on_scrolled)
 
     # ----------------------------------------------------------- фильтры
     def _on_search(self, text: str) -> None:
@@ -209,6 +213,17 @@ class CategoryPage(Page):
         self._filter = self.filter_box.itemData(index) or "all"
         self._shown = PAGE_SIZE
         self._rebuild()
+
+    def _on_scrolled(self, value: int) -> None:
+        """Догружает следующую порцию карточек у нижней кромки списка."""
+        bar = self.scroll.verticalScrollBar()
+        if bar.maximum() <= 0:
+            return
+        if value >= bar.maximum() - 320:
+            if len(self._cards) < getattr(self, "_visible_total", 0):
+                self._show_more()
+                QTimer.singleShot(60, lambda: self._on_scrolled(
+                    self.scroll.verticalScrollBar().value()))
 
     def _show_more(self) -> None:
         self._shown += PAGE_SIZE
@@ -254,8 +269,9 @@ class CategoryPage(Page):
             self._cards.append(card)
         for column in range(columns):
             self.grid.setColumnStretch(column, 1)
+        self._visible_total = len(visible)
         self._update_notice(len(visible))
-        self.more.setVisible(len(visible) > len(page))
+        self.more.setVisible(False)
         self._schedule_thumbs()
         self.grid_host.update()
 

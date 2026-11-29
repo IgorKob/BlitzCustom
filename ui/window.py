@@ -550,6 +550,7 @@ class MainWindow(QMainWindow):
         self._restore_window_state()
         self._connect()
         QTimer.singleShot(120, self._initial_load)
+        QTimer.singleShot(4000, self._check_updates)
 
     # ------------------------------------------------------------------ ui
     def _build_ui(self) -> None:
@@ -735,6 +736,32 @@ class MainWindow(QMainWindow):
             if path.is_file():
                 return path
         return None
+
+    def _check_updates(self) -> None:
+        """Проверяет свежий релиз на GitHub и предлагает обновиться."""
+        if not self.controller.settings.get("update_check", True):
+            return
+        from .update import UpdateChecker
+        self._updater = UpdateChecker(self)
+        self._updater.found.connect(self._on_update_found)
+        self._updater.check()
+
+    def _on_update_found(self, info: dict) -> None:
+        import tempfile
+
+        from PySide6.QtCore import QProcess
+        from PySide6.QtWidgets import QApplication, QDialog
+
+        from .update import DownloadDialog, UpdateDialog
+
+        dialog = UpdateDialog(self, info)
+        if dialog.exec() != QDialog.DialogCode.Accepted:
+            return
+        target = Path(tempfile.gettempdir()) / f"BlitzCustom-Setup-{info['version']}.exe"
+        downloader = DownloadDialog(self, info["url"], target)
+        if downloader.exec() == QDialog.DialogCode.Accepted and target.is_file():
+            QProcess.startDetached(str(target), [])
+            QApplication.quit()
 
     def _update_play_state(self) -> None:
         """Обновляет кнопку «Играть» по факту запущенной игры."""
