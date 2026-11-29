@@ -66,6 +66,10 @@ class Page(QWidget):
         # прозрачности заметно замедляют отрисовку.
         if len(self._cards) > 16:
             return
+        # проигрываем один раз: иначе карточки мигают при каждом возврате на вкладку
+        if getattr(self, "_animated", False):
+            return
+        self._animated = True
         for index, card in enumerate(self._cards):
             delay = 40 * index
             QTimer.singleShot(delay, lambda c=card: fade_in(c, 200))

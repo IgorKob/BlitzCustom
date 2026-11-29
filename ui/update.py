@@ -358,14 +358,49 @@ class DownloadDialog(_GlassDialog):
         self.cancelled = True
         self.reject()
 
+    def _stop_playback(self) -> None:
+        """Гасит музыку и гифку: иначе они живут после закрытия окна."""
+        if self._player is not None:
+            try:
+                self._player.stop()
+            except RuntimeError:
+                pass
+        movie = getattr(self, "_movie", None)
+        if movie is not None:
+            try:
+                movie.stop()
+            except RuntimeError:
+                pass
+
+    def _discard_partial(self) -> None:
+        """Удаляет недокачанный установщик, чтобы не копить мусор в temp."""
+        if self.ok:
+            return
+        try:
+            if self.target.is_file():
+                self.target.unlink()
+        except OSError:
+            pass
+
+    def reject(self) -> None:
+        self.cancelled = True
+        self._stop_playback()
+        self._discard_partial()
+        super().reject()
+
+    def accept(self) -> None:
+        self._stop_playback()
+        super().accept()
+
     def start(self) -> None:
         if self._player is not None:
             self._player.play()
         threading.Thread(target=self._download, daemon=True).start()
 
     def closeEvent(self, event) -> None:
-        if self._player is not None:
-            self._player.stop()
+        self.cancelled = True
+        self._stop_playback()
+        self._discard_partial()
         super().closeEvent(event)
 
     def _download(self) -> None:

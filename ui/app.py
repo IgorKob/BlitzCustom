@@ -30,19 +30,33 @@ def run() -> int:
 
     import time as _time
 
+    def _pause(seconds: float) -> None:
+        """Пауза, во время которой Qt успевает перерисовать заставку.
+
+        Раньше здесь был time.sleep: анимация заставки и точки прогресса
+        замирали на каждом шаге и запуск выглядел «дёрганым».
+        """
+        from PySide6.QtCore import QElapsedTimer
+        clock = QElapsedTimer()
+        clock.start()
+        total = int(seconds * 1000)
+        while clock.elapsed() < total:
+            app.processEvents()
+            _time.sleep(0.008)
+
     boot = BootScreen()
     boot.show_centered()
     boot.set_progress(4, "Запуск BlitzCustom")
-    _time.sleep(0.18)
+    _pause(0.18)
 
     controller = AppController()
     from .sounds import configure as configure_sounds
     configure_sounds(bool(controller.settings.get("sounds", True)))
     MOTION.set_mode(controller.settings.get("animations", "full"))
     boot.set_progress(16, "Чтение настроек")
-    _time.sleep(0.14)
+    _pause(0.14)
     boot.set_progress(26, "Подготовка звуков")
-    _time.sleep(0.14)
+    _pause(0.14)
 
     # Штатная рамка Windows по умолчанию: безрамочный режим ломал кнопки.
     window = MainWindow(controller, APP_VERSION,
@@ -53,9 +67,9 @@ def run() -> int:
     window.showMaximized()
     app.processEvents()
     boot.set_progress(38, "Поиск установленной игры")
-    _time.sleep(0.18)
+    _pause(0.18)
     boot.set_progress(52, "Подготовка интерфейса")
-    _time.sleep(0.16)
+    _pause(0.16)
 
     from .window import NAV_ITEMS
 
@@ -77,9 +91,9 @@ def run() -> int:
 
     warm("home")
     boot.set_progress(82, "Прогрев миниатюр")
-    _time.sleep(0.2)
+    _pause(0.2)
     boot.set_progress(92, "Почти готово")
-    _time.sleep(0.2)
+    _pause(0.2)
 
     window.stack.setCurrentWidget(window.pages["home"])
     boot.set_progress(100, "Готово")
@@ -88,7 +102,7 @@ def run() -> int:
         _play("success")
     except Exception:
         pass
-    _time.sleep(0.25)
+    _pause(0.25)
 
     window.raise_()
     window.activateWindow()

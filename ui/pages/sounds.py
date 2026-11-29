@@ -484,5 +484,25 @@ class SoundsPage(Page):
         self.window.show_toast(text, kind)
 
     def refresh(self) -> None:
+        # список пакетов зависит от папки игры: после её смены кэш недействителен
+        signature = str(self._data_dir() or "")
+        if signature != getattr(self, "_packs_signature", None):
+            self._packs_signature = signature
+            self._packs = []
+            self.load()
+            return
         if not self._packs:
             self.load()
+
+    def on_show(self) -> None:
+        # при открытии вкладки всегда сверяемся с текущей установкой игры
+        self.refresh()
+        super().on_show()
+
+    def hideEvent(self, event) -> None:
+        # звук не должен играть поверх других вкладок
+        self.stop_playback()
+        super().hideEvent(event)
+
+    def on_hide(self) -> None:
+        self.stop_playback()

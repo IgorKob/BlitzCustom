@@ -77,7 +77,8 @@ class BackupsPage(Page):
         self.empty.setFont(theme.font(9))
         self.empty.setStyleSheet(f"color: {theme.C_TEXT_MUTED}; margin: 10px 6px;")
         self.add(self.empty, animate=False)
-        controller.restore_finished.connect(self.refresh)
+        # refresh вызывает окно после restore_finished: своя подписка давала
+        # двойную перестройку списка
 
     # ------------------------------------------------------------------
     def restore_one(self, code: str) -> None:
@@ -104,7 +105,14 @@ class BackupsPage(Page):
 
         has_any = bool(items or sound_items)
         self.empty.setVisible(not has_any)
+        # «Восстановить всё» возвращает только ресурсы карт и интерфейса:
+        # звуки восстанавливаются кнопкой в своей строке
         self.restore_all_button.setEnabled(bool(items))
+        if sound_items and not items:
+            self.restore_all_button.setToolTip(
+                "Звуки восстанавливаются кнопкой в строке ниже — по одному файлу.")
+        else:
+            self.restore_all_button.setToolTip("")
 
     def _sound_items(self) -> list[dict]:
         import sounds_game

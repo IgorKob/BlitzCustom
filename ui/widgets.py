@@ -91,6 +91,25 @@ def _with_alpha(color: QColor, alpha: int) -> QColor:
     return c
 
 
+# Текст как векторный контур стоит дорого при каждом кадре: логотип
+# перерисовывается ~14 раз в секунду, поэтому контур кэшируется по шрифту.
+_TEXT_PATH_CACHE: dict[tuple, QPainterPath] = {}
+
+
+def _text_path(text: str, font: QFont, origin: QPointF) -> QPainterPath:
+    key = (text, font.family(), font.pixelSize(), font.weight(), font.italic(),
+           round(origin.x(), 1), round(origin.y(), 1))
+    cached = _TEXT_PATH_CACHE.get(key)
+    if cached is not None:
+        return cached
+    if len(_TEXT_PATH_CACHE) > 64:
+        _TEXT_PATH_CACHE.clear()
+    path = QPainterPath()
+    path.addText(origin, font, text)
+    _TEXT_PATH_CACHE[key] = path
+    return path
+
+
 def paint_gradient_text(painter: QPainter, rect: QRectF, text: str, font: QFont,
                         start: QColor, end: QColor, *, glow: QColor | None = None,
                         align_center: bool = True) -> None:
@@ -106,8 +125,7 @@ def paint_gradient_text(painter: QPainter, rect: QRectF, text: str, font: QFont,
     top = rect.center().y() - height / 2
     baseline = top + metrics.ascent()
 
-    path = QPainterPath()
-    path.addText(QPointF(x, baseline), font, text)
+    path = _text_path(text, font, QPointF(x, baseline))
     bounds = path.boundingRect()
 
     if glow is not None:
@@ -133,6 +151,26 @@ def paint_gradient_text(painter: QPainter, rect: QRectF, text: str, font: QFont,
 # иконки (рисуются векторно, без внешних файлов)
 # --------------------------------------------------------------------------
 _ICON_CACHE: dict[tuple, QPixmap] = {}
+_CHECKER_BRUSH: QBrush | None = None
+
+
+def checker_brush() -> QBrush:
+    """Шахматка «прозрачности» одной текстурой вместо сотен drawRect."""
+    global _CHECKER_BRUSH
+    if _CHECKER_BRUSH is None:
+        cell = 8
+        tile = QPixmap(cell * 2, cell * 2)
+        tile.fill(Qt.GlobalColor.transparent)
+        painter = QPainter(tile)
+        painter.setPen(Qt.PenStyle.NoPen)
+        painter.setBrush(QColor(255, 255, 255, 10))
+        for row in range(2):
+            for col in range(2):
+                if (row + col) % 2 == 0:
+                    painter.drawRect(col * cell, row * cell, cell, cell)
+        painter.end()
+        _CHECKER_BRUSH = QBrush(tile)
+    return _CHECKER_BRUSH
 
 
 def _icon_pixmap(kind: str, size, color: QColor, stroke: float) -> QPixmap | None:
@@ -423,29 +461,6 @@ class GlassPanel(QWidget):
         if glow is not None:
             self.set_glow(glow)
 
-    # анимируемое свойство наведения
-    def setText(self, text: str) -> None:      # noqa: N802 - API Qt
-        super().setText(text)
-        self._resize_to_text()
-
-    def _resize_to_text(self) -> None:
-        """Подгоняет ширину под текст и мягко анимирует изменение."""
-        fm = QFontMetrics(theme.font(10, QFont.Weight.Medium))
-        text = self.text()
-        need = fm.horizontalAdvance(text) + (34 if getattr(self, "icon_kind", "") else 26) + 24
-        need = max(need, 96)
-        current = self.width() or self.minimumWidth()
-        if abs(current - need) < 2:
-            self.setMinimumWidth(need)
-            return
-        animation = QPropertyAnimation(self, b"minimumWidth", self)
-        animation.setDuration(240)
-        animation.setStartValue(current)
-        animation.setEndValue(need)
-        animation.setEasingCurve(QEasingCurve.Type.OutBack)
-        animation.start(QPropertyAnimation.DeletionPolicy.DeleteWhenStopped)
-        self.setMaximumWidth(need)
-
     def _get_hover(self) -> float:
         return self._hover_t
 
@@ -735,17 +750,23 @@ class GhostButton(QAbstractButton):
     def __init__(self, text: str, parent=None, *, icon: str = "",
                  height: int = 40, min_width: int = 0):
         super().__init__(parent)
-        self.setText(text)
         self.icon_kind = icon
+        self._min_width = min_width
         self._hover_t = 0.0
+        self.setText(text)
         self.setMinimumHeight(height)
         self.setCursor(Qt.CursorShape.PointingHandCursor)
         self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
         self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, True)
-        fm = QFontMetrics(theme.font(10, QFont.Weight.Medium))
-        need = fm.horizontalAdvance(text) + (34 if icon else 26) + 24
-        self.setMinimumWidth(max(min_width, need))
         self.setSizePolicy(QSizePolicy.Policy.Minimum, QSizePolicy.Policy.Fixed)
+
+    def setText(self, text: str) -> None:      # noqa: N802 - API Qt
+        """Ширина следует за текстом: подписи меняются («Пауза» → «Продолжить»)."""
+        super().setText(text)
+        fm = QFontMetrics(theme.font(10, QFont.Weight.Medium))
+        need = fm.horizontalAdvance(text) + (34 if self.icon_kind else 26) + 24
+        need = max(need, 96, getattr(self, "_min_width", 0))
+        self.setMinimumWidth(need)
 
     def _get_hover(self) -> float:
         return self._hover_t
@@ -1088,6 +1109,8 @@ class Thumb(QWidget):
     def __init__(self, parent=None, *, radius: int = 12, placeholder: str = "нет изображения"):
         super().__init__(parent)
         self._pixmap: QPixmap | None = None
+        self._scaled: QPixmap | None = None
+        self._scaled_key: tuple | None = None
         self._radius = radius
         self._placeholder = placeholder
         self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, True)
@@ -1095,7 +1118,21 @@ class Thumb(QWidget):
 
     def set_pixmap(self, pixmap: QPixmap | None) -> None:
         self._pixmap = pixmap
+        self._scaled = None
+        self._scaled_key = None
         self.update()
+
+    def _scaled_pixmap(self, area: QRectF) -> QPixmap | None:
+        """Масштабирование кэшируется: SmoothTransformation дорог на каждый кадр."""
+        if self._pixmap is None or self._pixmap.isNull():
+            return None
+        key = (int(area.width()), int(area.height()), self._pixmap.cacheKey())
+        if self._scaled is None or self._scaled_key != key:
+            self._scaled = self._pixmap.scaled(
+                area.size().toSize(), Qt.AspectRatioMode.KeepAspectRatio,
+                Qt.TransformationMode.SmoothTransformation)
+            self._scaled_key = key
+        return self._scaled
 
     def paintEvent(self, event) -> None:
         painter = QPainter(self)
@@ -1108,27 +1145,15 @@ class Thumb(QWidget):
 
         if self._pixmap is not None and not self._pixmap.isNull():
             # шахматка показывает прозрачность игровых текстур
-            cell = 8.0
-            painter.setPen(Qt.PenStyle.NoPen)
-            painter.setBrush(QColor(255, 255, 255, 10))
-            row = 0
-            y = rect.top()
-            while y < rect.bottom():
-                x = rect.left() + (cell if row % 2 else 0)
-                while x < rect.right():
-                    painter.drawRect(QRectF(x, y, cell, cell))
-                    x += cell * 2
-                y += cell
-                row += 1
+            painter.fillRect(rect, checker_brush())
 
             # вписываем целиком, ничего не обрезая
             area = rect.adjusted(6, 6, -6, -6)
-            scaled = self._pixmap.scaled(
-                area.size().toSize(), Qt.AspectRatioMode.KeepAspectRatio,
-                Qt.TransformationMode.SmoothTransformation)
-            x = area.center().x() - scaled.width() / 2
-            y = area.center().y() - scaled.height() / 2
-            painter.drawPixmap(int(x), int(y), scaled)
+            scaled = self._scaled_pixmap(area)
+            if scaled is not None:
+                x = area.center().x() - scaled.width() / 2
+                y = area.center().y() - scaled.height() / 2
+                painter.drawPixmap(int(x), int(y), scaled)
         else:
             painter.setPen(QPen(QColor(255, 255, 255, 18), 1.0))
             painter.drawPath(path)

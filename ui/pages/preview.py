@@ -108,9 +108,12 @@ class PreviewDialog(QDialog):
 
     @classmethod
     def show_for(cls, page, code: str, title: str) -> None:
+        # окно удаляется после закрытия: иначе каждое открытие оставляло
+        # скрытый диалог с двумя крупными картинками в памяти
         QGuiApplication.setOverrideCursor(Qt.CursorShape.WaitCursor)
         try:
             dialog = cls(page, code, title)
         finally:
             QGuiApplication.restoreOverrideCursor()
+        dialog.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose, True)
         dialog.exec()

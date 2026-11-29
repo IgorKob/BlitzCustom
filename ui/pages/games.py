@@ -249,23 +249,42 @@ class GameScreen(QWidget):
         }
         for key, move in bindings.items():
             shortcut = QShortcut(QKeySequence(key), self)
-            shortcut.setContext(Qt.ShortcutContext.ApplicationShortcut)
+            # WidgetWithChildrenShortcut: клавиши работают только пока экран игры
+            # на виду, а не во всём приложении (иначе WASD «съедали» ввод в поиске)
+            shortcut.setContext(Qt.ShortcutContext.WidgetWithChildrenShortcut)
+            shortcut.setEnabled(False)
             shortcut.activated.connect(lambda mv=move: self._send(mv))
             self._shortcuts.append(shortcut)
 
+    def _set_shortcuts_enabled(self, enabled: bool) -> None:
+        for shortcut in self._shortcuts:
+            shortcut.setEnabled(enabled)
+
+    def showEvent(self, event) -> None:
+        super().showEvent(event)
+        self._set_shortcuts_enabled(True)
+
+    def hideEvent(self, event) -> None:
+        self._set_shortcuts_enabled(False)
+        if self.game.running:
+            self.close_game()
+        super().hideEvent(event)
+
     def _send(self, move) -> None:
-        if self.game.running and isinstance(self.game, Snake):
+        if (self.game.running and not self.game.paused
+                and isinstance(self.game, Snake)):
             self.game.move(move)
 
     def keyPressEvent(self, event) -> None:
-        if isinstance(self.game, Snake) and self.game.running:
+        if (isinstance(self.game, Snake) and self.game.running
+                and not self.game.paused):
             self.game.keyPressEvent(event)
             return
         super().keyPressEvent(event)
 
     def eventFilter(self, watched, event) -> bool:
         if (event.type() == QEvent.Type.KeyPress and self.game.running
-                and isinstance(self.game, Snake)):
+                and not self.game.paused and isinstance(self.game, Snake)):
             self.game.keyPressEvent(event)
             return True
         return super().eventFilter(watched, event)

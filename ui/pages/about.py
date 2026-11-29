@@ -4,16 +4,29 @@ from __future__ import annotations
 from PySide6.QtGui import QFont
 import json
 import threading
+import time
 import urllib.request
 
 from PySide6.QtCore import Signal
 from PySide6.QtWidgets import QLabel, QVBoxLayout, QWidget
 
+import utils
 from .. import theme
 from ..widgets import GlassPanel
 from .base import Page
 
 CHANGELOG = [
+    ("0.7", [
+        "Мини-игры «Сапёр 9×9» и «Змейка»: препятствия, скорость, стены, пауза "
+        "и рекорды — прямо в приложении.",
+        "Новая вкладка «Обновления»: проверка версии, список изменений и установка "
+        "нового выпуска в один клик.",
+        "Выбор размера плиток (50–200 %) и сетка карточек, которая подстраивается "
+        "под ширину окна.",
+        "Проверка запуска игры, путь к exe и автозапуск боя в клиенте Lesta.",
+        "Живые миниатюры ресурсов с кэшем: списки из тысяч изображений "
+        "прокручиваются без рывков.",
+    ]),
     ("0.4", [
         "Новый интерфейс Liquid Glass на PySide6: боковая навигация, стеклянные "
         "панели, градиентный заголовок, плавные переходы.",
@@ -31,6 +44,12 @@ CHANGELOG = [
         "Предпросмотр и сброс назначенных изображений.",
     ]),
 ]
+
+RELEASES_CACHE_TTL = 6 * 3600      # сутки GitHub API без ключа — 60 запросов
+
+
+def _cache_path():
+    return utils.user_data_dir() / "releases_cache.json"
 
 COMPATIBILITY = [
     "Windows 10 и Windows 11, x64",
@@ -66,8 +85,35 @@ class AboutPage(Page):
         self._build()
 
     def _load_releases(self) -> None:
-        """Тянет список релизов с GitHub и заполняет блок изменений."""
+        """Тянет список релизов с GitHub и заполняет блок изменений.
+
+        Сначала смотрим локальный кэш: без токена GitHub отдаёт всего 60
+        запросов в час, а страница открывается при каждом запуске.
+        """
+        cached = self._read_cache()
+        if cached:
+            self._fill_releases(cached)
+            return
         threading.Thread(target=self._fetch_releases, daemon=True).start()
+
+    def _read_cache(self) -> list | None:
+        path = _cache_path()
+        try:
+            if not path.is_file():
+                return None
+            if time.time() - path.stat().st_mtime > RELEASES_CACHE_TTL:
+                return None
+            data = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return None
+        return data if isinstance(data, list) else None
+
+    def _write_cache(self, releases: list) -> None:
+        try:
+            _cache_path().write_text(json.dumps(releases, ensure_ascii=False),
+                                     encoding="utf-8")
+        except OSError:
+            pass
 
     def _fetch_releases(self) -> None:
         url = ("https://api.github.com/repos/IgorKob/BlitzCustom/releases"
@@ -81,12 +127,17 @@ class AboutPage(Page):
         except Exception:
             self.releases_failed.emit()
             return
+        if isinstance(releases, list):
+            self._write_cache(releases)
         self.releases_ready.emit(releases)
 
     def _fill_releases(self, releases: list) -> None:
+        if getattr(self, "_filled", False):
+            return
         if not releases:
             self._status.setText("Релизы не найдены")
             return
+        self._filled = True
         self._fallback_box.hide()
         layout = self._changelog_layout
         for release in releases[:5]:

@@ -9,7 +9,6 @@ from PySide6.QtWidgets import (
     QHBoxLayout,
     QLabel,
     QPlainTextEdit,
-    QProgressBar,
     QVBoxLayout,
     QWidget,
 )
@@ -60,12 +59,6 @@ class UpdatesPage(Page):
             " rgba(196,181,253,0.25); border-radius: 10px; padding: 8px; }")
         layout.addWidget(self.notes, 1)
 
-        self.bar = QProgressBar(panel)
-        self.bar.setRange(0, 100)
-        self.bar.setValue(0)
-        self.bar.hide()
-        layout.addWidget(self.bar)
-
         buttons = QHBoxLayout()
         buttons.addStretch(1)
         self.check_button = GhostButton("Проверить обновления", panel,
@@ -81,18 +74,36 @@ class UpdatesPage(Page):
 
         self.add(panel)
         self._checker: UpdateChecker | None = None
+        self._busy = False
 
     # ------------------------------------------------------------------
     def check(self) -> None:
+        if self._busy:
+            return
+        self._busy = True
         self.status.setText("Проверяю обновления…")
         self.latest.setText("")
         self.download_button.setEnabled(False)
+        self.check_button.setEnabled(False)
+        # старый проверяльщик мог ещё работать: его сигналы больше не нужны
+        previous = self._checker
+        if previous is not None:
+            try:
+                previous.found.disconnect(self._on_found)
+                previous.failed.disconnect(self._on_failed)
+            except (RuntimeError, TypeError):
+                pass
         self._checker = UpdateChecker(self)
         self._checker.found.connect(self._on_found)
         self._checker.failed.connect(self._on_failed)
         self._checker.check()
 
+    def _finish_check(self) -> None:
+        self._busy = False
+        self.check_button.setEnabled(True)
+
     def _on_found(self, info: dict) -> None:
+        self._finish_check()
         if str(info.get("version") or "").lstrip("vV") == str(utils.APP_VERSION):
             self.status.setText(f"Установлена актуальная версия {utils.APP_VERSION}")
             self.latest.setText("")
@@ -108,6 +119,7 @@ class UpdatesPage(Page):
         self.download_button.setEnabled(True)
 
     def _on_failed(self, reason: str) -> None:
+        self._finish_check()
         self.status.setText(f"Обновлений нет: {reason}")
         self.download_button.setEnabled(False)
 

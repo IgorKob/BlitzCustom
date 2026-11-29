@@ -9,9 +9,9 @@ import time
 from pathlib import Path
 
 APP_NAME = "BlitzCustom"
-APP_VERSION = "0.7icons5"
-BUILD_STAMP = "29.11 16:24"
-BUILD_TIME = "2026-11-29T13:24:16"
+APP_VERSION = "0.7h"
+BUILD_STAMP = "29.11 20:39"
+BUILD_TIME = "2026-11-29T17:39:35"
 LOG = logging.getLogger("blitz")
 
 _data_dir_cache: Path | None = None
@@ -112,13 +112,25 @@ def subdir(name: str) -> Path:
 
 
 def setup_logging() -> Path:
-    """Логи в logs/, файл на каждый запуск + очистка старых."""
+    """Логи в logs/, файл на каждый запуск + очистка старых.
+
+    Вызывается и из main.py, и из ui.app.run(): повторный вызов не должен
+    открывать второй файл и терять уже записанное.
+    """
+    existing = getattr(LOG, "_blitz_log_file", None)
+    if existing is not None:
+        return existing
+
     log_dir = subdir("logs")
     stamp = time.strftime("%Y%m%d_%H%M%S")
     log_file = log_dir / f"blitz_{stamp}.log"
 
     LOG.setLevel(logging.DEBUG)
-    LOG.handlers.clear()
+    for handler in list(LOG.handlers):
+        try:
+            handler.close()
+        finally:
+            LOG.removeHandler(handler)
     fmt = logging.Formatter("%(asctime)s [%(levelname)s] %(name)s: %(message)s", "%H:%M:%S")
 
     fh = logging.FileHandler(log_file, encoding="utf-8")
@@ -139,6 +151,7 @@ def setup_logging() -> Path:
     except OSError:
         pass
 
+    LOG._blitz_log_file = log_file      # type: ignore[attr-defined]
     LOG.info("=== %s v%s ===", APP_NAME, APP_VERSION)
     return log_file
 

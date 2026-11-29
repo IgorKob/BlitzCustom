@@ -32,6 +32,10 @@ DEFAULTS: dict = {
 def _merge(defaults: dict, loaded: dict) -> dict:
     result = copy.deepcopy(defaults)
     for key, value in (loaded or {}).items():
+        if key in result and isinstance(result[key], dict) != isinstance(value, dict):
+            # битый или устаревший settings.json: тип не совпал с образцом,
+            # иначе дальше по коду прилетит AttributeError на `.get`
+            continue
         if key in result and isinstance(result[key], dict) and isinstance(value, dict):
             result[key] = _merge(result[key], value)
         else:

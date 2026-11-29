@@ -5,7 +5,7 @@ import time
 
 from PySide6.QtCore import (QEasingCurve, QPropertyAnimation, QRectF, Property,
                             Qt, QTimer)
-from PySide6.QtGui import QColor, QFont, QFontMetrics, QPainter
+from PySide6.QtGui import QColor, QFont, QFontMetrics, QPainter, QPixmap
 from PySide6.QtWidgets import QHBoxLayout, QLabel, QVBoxLayout, QWidget
 
 from .. import sounds, theme
@@ -250,6 +250,9 @@ class PreviewCard(GlassPanel):
         self._fade_anim = QPropertyAnimation(self, b"fade", self)
         self._fade_anim.setDuration(320)
         self._fade_anim.setEasingCurve(QEasingCurve.Type.OutCubic)
+        # масштабирование кэшируется: за время проявления кадр рисуется ~20 раз
+        self._scaled: QPixmap | None = None
+        self._scaled_key: tuple | None = None
 
     def _get_fade(self) -> float:
         return self._fade
@@ -274,13 +277,26 @@ class PreviewCard(GlassPanel):
 
     def set_codes(self, codes: list[str]) -> None:
         self._codes = codes
+        self._scaled = None
+        self._scaled_key = None
         if self._index >= len(codes):
             self._index = 0
-        if len(codes) > 1:
+        if len(codes) > 1 and self.isVisible():
             self._slide_timer.start()
         else:
             self._slide_timer.stop()
         self.update()
+
+    # слайд-шоу не работает для скрытой карточки
+    def showEvent(self, event) -> None:
+        super().showEvent(event)
+        if len(self._codes) > 1:
+            self._slide_timer.start()
+
+    def hideEvent(self, event) -> None:
+        self._slide_timer.stop()
+        self._fade_anim.stop()
+        super().hideEvent(event)
 
     def _current(self) -> str | None:
         if not self._codes:
@@ -312,9 +328,13 @@ class PreviewCard(GlassPanel):
         painter.setClipPath(path)
         if pixmap is not None and not pixmap.isNull():
             area = thumb.adjusted(6, 6, -6, -6)
-            scaled = pixmap.scaled(area.size().toSize(),
-                                   Qt.AspectRatioMode.KeepAspectRatio,
-                                   Qt.TransformationMode.SmoothTransformation)
+            key = (code, int(area.width()), int(area.height()), pixmap.cacheKey())
+            if self._scaled is None or self._scaled_key != key:
+                self._scaled = pixmap.scaled(
+                    area.size().toSize(), Qt.AspectRatioMode.KeepAspectRatio,
+                    Qt.TransformationMode.SmoothTransformation)
+                self._scaled_key = key
+            scaled = self._scaled
             painter.setOpacity(max(0.15, self._fade))
             painter.drawPixmap(int(area.center().x() - scaled.width() / 2),
                                int(area.center().y() - scaled.height() / 2), scaled)
@@ -433,7 +453,20 @@ class Tagline(QWidget):
         self._anim.start()
         self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, True)
 
+    def showEvent(self, event) -> None:
+        super().showEvent(event)
+        if not self._anim.isActive():
+            self._anim.start()
+
+    def hideEvent(self, event) -> None:
+        self._anim.stop()
+        super().hideEvent(event)
+
     def _tick(self) -> None:
+        # при отключённых анимациях переливание не нужно
+        if not MOTION.enabled:
+            self._anim.stop()
+            return
         self._phase = (self._phase + 0.02) % 1.0
         self.update()
 

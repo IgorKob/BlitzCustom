@@ -63,6 +63,14 @@ def fade_in(widget: QWidget, duration: int = DURATION_CARD, delay: int = 0) -> N
     По завершении эффект прозрачности снимается: иначе каждая перерисовка
     виджета идёт через offscreen-буфер и интерфейс начинает тормозить.
     """
+    try:
+        _fade_in(widget, duration, delay)
+    except RuntimeError:
+        # виджет успели удалить (перестроили список или ушли со страницы)
+        return
+
+
+def _fade_in(widget: QWidget, duration: int, delay: int) -> None:
     ms = MOTION.duration(duration)
     if ms <= 0:
         widget.setGraphicsEffect(None)
@@ -78,7 +86,10 @@ def fade_in(widget: QWidget, duration: int = DURATION_CARD, delay: int = 0) -> N
     anim.setEasingCurve(_EASING)
 
     def _done() -> None:
-        widget.setGraphicsEffect(None)
+        try:
+            widget.setGraphicsEffect(None)
+        except RuntimeError:
+            pass
 
     anim.finished.connect(_done)
     widget._fade_anim = anim  # держим ссылку, иначе анимацию соберёт GC
@@ -91,6 +102,13 @@ def fade_in(widget: QWidget, duration: int = DURATION_CARD, delay: int = 0) -> N
 
 def fade_out(widget: QWidget, duration: int = DURATION_CARD, on_done=None) -> None:
     """Плавное исчезновение. По завершении снимает эффект и вызывает on_done."""
+    try:
+        _fade_out(widget, duration, on_done)
+    except RuntimeError:
+        return
+
+
+def _fade_out(widget: QWidget, duration: int, on_done) -> None:
     ms = MOTION.duration(duration)
     effect = widget.graphicsEffect()
     if not isinstance(effect, QGraphicsOpacityEffect):
@@ -109,7 +127,10 @@ def fade_out(widget: QWidget, duration: int = DURATION_CARD, on_done=None) -> No
     anim.setEasingCurve(_EASING_SOFT)
 
     def _done() -> None:
-        widget.setGraphicsEffect(None)
+        try:
+            widget.setGraphicsEffect(None)
+        except RuntimeError:
+            return
         if on_done:
             on_done()
 

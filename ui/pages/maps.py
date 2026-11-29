@@ -140,6 +140,7 @@ class MapsPage(Page):
         self.cards: dict[str, MapCard] = {}
         self._query = ""
         self._filter = "all"
+        self._gen = 0
         self._search_timer = QTimer(self)
         self._search_timer.setSingleShot(True)
         self._search_timer.setInterval(220)
@@ -216,7 +217,16 @@ class MapsPage(Page):
             return files == 0
         return True
 
+    def _columns(self) -> int:
+        """Сколько карточек влезает в строку при текущей ширине окна."""
+        viewport = self.scroll.viewport().width() if hasattr(self, "scroll") else self.width()
+        step = 270 + 12          # минимальная ширина карточки + отступ
+        available = max(step, viewport - 28)
+        return max(1, min(4, available // step))
+
     def _rebuild(self) -> None:
+        self._gen += 1
+        gen = self._gen
         while self.grid.count():
             item = self.grid.takeAt(0)
             widget = item.widget()
@@ -226,11 +236,13 @@ class MapsPage(Page):
         self.cards.clear()
 
         visible = [item for item in self.controller.maps if self._matches(item)]
-        columns = 3
+        columns = self._columns()
         # карточки создаём порциями, чтобы переключение вкладки не подвисало
         pending = list(visible)
 
         def add_batch() -> None:
+            if gen != self._gen:      # сетку уже перестроили — партия устарела
+                return
             for entry in pending[:4]:
                 index = len(self.cards)
                 card = MapCard(self, entry)
@@ -247,6 +259,15 @@ class MapsPage(Page):
             self.grid.setColumnStretch(column, 1)
         self.empty_label.setVisible(not visible)
 
+    def resizeEvent(self, event) -> None:
+        super().resizeEvent(event)
+        if not getattr(self, "_resize_timer", None):
+            self._resize_timer = QTimer(self)
+            self._resize_timer.setSingleShot(True)
+            self._resize_timer.setInterval(180)
+            self._resize_timer.timeout.connect(
+                lambda: self._rebuild() if self.cards else None)
+        self._resize_timer.start()
 
     # ------------------------------------------------------------- данные
     def refresh(self) -> None:
@@ -261,7 +282,4 @@ class MapsPage(Page):
         else:
             self._rebuild()
         super().on_show()
-        # миниатюры грузим после появления страницы, чтобы не задерживать переход
-        for index, card in enumerate(self.cards.values()):
-            QTimer.singleShot(30 + index * 12, card.load_thumb)
 

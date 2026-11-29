@@ -299,16 +299,26 @@ class SettingsPage(Page):
 
     def _load_processing(self) -> None:
         settings = self.controller.settings
+        # загрузка значений не должна выглядеть как правка пользователя:
+        # иначе кнопка «Применить изменения» загорается сразу при открытии
+        widgets = (self.crop_box, self.quality_box, self.backup_check,
+                   self.sounds_check, self.auto_play_check,
+                   self.experimental_check, self.tile_slider)
+        states = [widget.blockSignals(True) for widget in widgets]
+        try:
+            self._read_processing(settings)
+        finally:
+            for widget, old in zip(widgets, states):
+                widget.blockSignals(old)
+
+    def _read_processing(self, settings) -> None:
         for box, key, default in (
             (self.crop_box, "crop_mode", "cover"),
             (self.quality_box, "quality", 90),
         ):
             value = settings.get(key, default)
             index = box.findData(str(value))
-            box.blockSignals(True)
             box.setCurrentIndex(max(index, 0))
-            box.blockSignals(False)
-        self.backup_check.blockSignals(True)
         self.backup_check.setChecked(bool(settings.get("backup_enabled", True)))
         self.sounds_check.setChecked(bool(settings.get("sounds", True)))
         exe_path = settings.get("game_exe") or ""
@@ -331,7 +341,6 @@ class SettingsPage(Page):
         self.tile_hint.setText(f"{self.tile_slider.value()} %")
         self.experimental_check.setChecked(
             bool(settings.get("sound_experimental", False)))
-        self.backup_check.blockSignals(False)
 
     def _load_animation(self) -> None:
         mode = self.controller.settings.get("animations", MODE_FULL)

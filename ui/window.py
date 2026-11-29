@@ -321,7 +321,22 @@ class Hero(QWidget):
         self._timer.timeout.connect(self._animate)
         self._timer.start()
 
+    def showEvent(self, event) -> None:
+        super().showEvent(event)
+        if not self._timer.isActive():
+            self._timer.start()
+
+    def hideEvent(self, event) -> None:
+        # скрытый логотип не нужно перерисовывать 14 раз в секунду
+        self._timer.stop()
+        super().hideEvent(event)
+
     def _animate(self) -> None:
+        from .animations import MOTION
+        # при отключённых анимациях переливание не крутим вовсе
+        if not MOTION.enabled:
+            self._timer.stop()
+            return
         self._phase = (self._phase + 0.02) % 1.0
         self.update(0, 50, self.width(), 140)
 
@@ -792,7 +807,6 @@ class MainWindow(QMainWindow):
     def _on_update_found(self, info: dict) -> None:
         import tempfile
 
-        from PySide6.QtCore import QProcess
         from PySide6.QtWidgets import QApplication, QDialog
 
         from .update import DownloadDialog, UpdateDialog
@@ -801,6 +815,16 @@ class MainWindow(QMainWindow):
             import utils as _utils
             self.show_toast(f"Установлена актуальная версия {_utils.APP_VERSION}", "info")
             return
+
+        existing = getattr(self, "_update_dialog", None)
+        if existing is not None:
+            try:
+                if existing.isVisible():
+                    existing.raise_()
+                    existing.activateWindow()
+                    return
+            except RuntimeError:
+                self._update_dialog = None
 
         dialog = UpdateDialog(self, info)
         dialog.setModal(False)
@@ -830,33 +854,13 @@ class MainWindow(QMainWindow):
                 QApplication.quit()
 
         dialog.finished.connect(on_finished)
+        dialog.finished.connect(lambda _r, d=dialog: d.deleteLater())
         self._update_dialog = dialog
-        return
-        target = Path(tempfile.gettempdir()) / f"BlitzCustom-Setup-{info['version']}.exe"
-        downloader = DownloadDialog(self, info["url"], target)
-        downloader.start()
-        if downloader.exec() == QDialog.DialogCode.Accepted and target.is_file():
-            # запускаем установщик после полного выхода приложения:
-            # иначе дочерний процесс onefile теряет родителя и падает
-            import os
-            import subprocess
-
-            script = Path(tempfile.gettempdir()) / "blitz_update.cmd"
-            script.write_text(
-                "@echo off\r\n"
-                "timeout /t 2 /nobreak >nul\r\n"
-                f'start "" "{target}"\r\n'
-                'del "%~f0" >nul 2>&1\r\n',
-                encoding="cp866", errors="ignore")
-            subprocess.Popen(["cmd", "/c", str(script)],
-                             creationflags=getattr(subprocess, "DETACHED_PROCESS", 0)
-                             | getattr(subprocess, "CREATE_NO_WINDOW", 0))
-            QApplication.quit()
 
     def _update_play_state(self) -> None:
         """Обновляет кнопку «Играть» по факту запущенной игры."""
         try:
-            running = self.launcher._game_running()
+            running = self._detect_game_running()
         except Exception:
             running = False
         if running == self._game_running:
@@ -869,6 +873,23 @@ class MainWindow(QMainWindow):
             self._game_watch.setInterval(2000)
         else:
             self._game_watch.setInterval(4000)
+
+    def _detect_game_running(self) -> bool:
+        """Сначала смотрим свой QProcess, и только потом дергаем tasklist.
+
+        Опрос tasklist — это отдельный процесс Windows на каждый тик; если игра
+        уже запущена нами, состояние процесса известно без него.
+        """
+        from PySide6.QtCore import QProcess
+
+        process = getattr(self.launcher, "process", None)
+        if process is not None:
+            try:
+                if process.state() != QProcess.ProcessState.NotRunning:
+                    return True
+            except RuntimeError:
+                pass
+        return self.launcher._game_running()
 
     def play_game(self) -> None:
         """Заставка, запуск игры и возврат окна после выхода."""
@@ -1126,7 +1147,40 @@ class MainWindow(QMainWindow):
 
     def closeEvent(self, event) -> None:
         self._save_window_state()
+        self._shutdown_workers()
         super().closeEvent(event)
+
+    def _shutdown_workers(self) -> None:
+        """Останавливает таймеры, звук и игры, чтобы процесс вышел без зависаний."""
+        for name in ("_game_watch", "_shimmer_timer"):
+            timer = getattr(self, name, None)
+            try:
+                if timer is not None:
+                    timer.stop()
+            except RuntimeError:
+                pass
+        # мини-игры и их таймеры
+        try:
+            from .minigames import stop_active, stop_others
+            stop_active()
+            stop_others(None)
+        except Exception:      # noqa: BLE001 - выключение не должно падать
+            pass
+        for page in list(getattr(self, "pages", {}).values()):
+            stop = getattr(page, "on_hide", None)
+            if callable(stop):
+                try:
+                    stop()
+                except Exception:      # noqa: BLE001
+                    pass
+        # проигрыватели звука
+        for name in ("_splash_player", "_player", "_sound_player"):
+            player = getattr(self, name, None)
+            try:
+                if player is not None:
+                    player.stop()
+            except Exception:      # noqa: BLE001
+                pass
 
     # ------------------------------------------------ Win32: размеры/тень
     WM_NCHITTEST = 0x0084

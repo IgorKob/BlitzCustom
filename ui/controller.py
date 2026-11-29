@@ -49,9 +49,17 @@ class _Worker(QRunnable):
             result = self._fn(*self._args, **self._kwargs)
         except Exception as exc:  # noqa: BLE001 - ошибка уходит в интерфейс
             LOG.exception("Фоновая операция завершилась ошибкой")
-            self.signals.failed.emit(str(exc))
+            self._emit(self.signals.failed, str(exc))
             return
-        self.signals.done.emit(result)
+        self._emit(self.signals.done, result)
+
+    @staticmethod
+    def _emit(signal, payload) -> None:
+        """Окно могли уже закрыть: сигнал в удалённый объект не должен падать."""
+        try:
+            signal.emit(payload)
+        except RuntimeError:
+            LOG.debug("Фоновый результат отброшен: окно закрыто")
 
 
 @dataclass

@@ -92,6 +92,13 @@ class SplashWindow(QWidget):
         QTimer.singleShot(3330, self._finish)
 
     def _finish(self) -> None:
+        # звук заставки не должен тянуться поверх уже запущенной игры
+        for player in (self._effect, self._player):
+            if player is not None:
+                try:
+                    player.stop()
+                except RuntimeError:
+                    pass
         self.close()
         self.finished.emit()
 
@@ -128,11 +135,13 @@ class GameLauncher(QWidget):
                 icon = self.window.windowIcon()
             self.tray = QSystemTrayIcon(icon, self)
             self.tray.setToolTip("BlitzCustom")
-            menu = QMenu()
-            menu.addAction("Открыть BlitzCustom", self.restore_window)
-            menu.addSeparator()
-            menu.addAction("Выход", self._quit)
-            self.tray.setContextMenu(menu)
+            # меню держим ссылкой: трей не становится его владельцем,
+            # иначе меню по правому клику не открывается
+            self._tray_menu = QMenu(self.window)
+            self._tray_menu.addAction("Открыть BlitzCustom", self.restore_window)
+            self._tray_menu.addSeparator()
+            self._tray_menu.addAction("Выход", self._quit)
+            self.tray.setContextMenu(self._tray_menu)
             self.tray.activated.connect(self._on_tray_click)
             self.tray.show()
         return self.tray

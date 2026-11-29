@@ -79,6 +79,8 @@ class LogsPage(Page):
         self._timer = QTimer(self)
         self._timer.setInterval(2000)
         self._timer.timeout.connect(self._refresh_if_visible)
+        self._file: Path | None = None
+        self._offset = 0
 
     # ------------------------------------------------------------------
     def _log_file(self) -> Path | None:
@@ -95,20 +97,40 @@ class LogsPage(Page):
 
     def refresh(self) -> None:
         path = self._log_file()
+        changed_file = path != getattr(self, "_file", None)
         self._file = path
         if path is None:
             self.path_label.setText("Журнал пока пуст")
             self.view.setPlainText("")
             return
         try:
-            text = path.read_text(encoding="utf-8", errors="replace")
+            with open(path, "rb") as handle:
+                size = handle.seek(0, 2)
+                start = 0 if changed_file else getattr(self, "_offset", 0)
+                if size < start:          # файл пересоздали или обрезали
+                    start = 0
+                handle.seek(start)
+                chunk = handle.read().decode("utf-8", errors="replace")
+                self._offset = size
         except OSError as exc:
             self.path_label.setText(f"Не удалось прочитать журнал: {exc}")
             return
         self.path_label.setText(str(path))
-        self.view.setPlainText(text)
+        if changed_file:
+            self.view.setPlainText(chunk)
+        elif chunk:
+            # дописываем только новое: полный перечитывание не даёт
+            # просматривать журнал и выделять строки
+            bar = self.view.verticalScrollBar()
+            at_bottom = bar.value() >= bar.maximum() - 4
+            self.view.appendPlainText(chunk.rstrip("\n"))
+            if at_bottom:
+                bar = self.view.verticalScrollBar()
+                bar.setValue(bar.maximum())
+            return
         bar = self.view.verticalScrollBar()
-        bar.setValue(bar.maximum())
+        if changed_file or bar.value() >= bar.maximum() - 4:
+            bar.setValue(bar.maximum())
 
     def _open_folder(self) -> None:
         folder = utils.subdir("logs")

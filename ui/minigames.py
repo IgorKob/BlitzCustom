@@ -41,6 +41,18 @@ def stop_others(tile) -> None:
             other._stop()
 
 
+def stop_active() -> None:
+    """Останавливает игру, запущенную на экране мини-игр (если она идёт)."""
+    game = _active_game
+    if game is None:
+        return
+    try:
+        if game.running:
+            game.stop()
+    except RuntimeError:      # виджет уже удалён
+        pass
+
+
 class MiniGame(QWidget):
     """Общая часть: старт, остановка и сигнал об окончании."""
 
@@ -353,6 +365,13 @@ class Snake(MiniGame):
 
     SIZE = 15
     BASE_INTERVAL = 100
+    # виртуальные коды Windows (VK_*): не зависят от раскладки клавиатуры
+    _VK_MOVES = {
+        0x26: (-1, 0), 0x57: (-1, 0),   # Up, W
+        0x28: (1, 0), 0x53: (1, 0),     # Down, S
+        0x25: (0, -1), 0x41: (0, -1),   # Left, A
+        0x27: (0, 1), 0x44: (0, 1),     # Right, D
+    }
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -395,6 +414,7 @@ class Snake(MiniGame):
             self._spawn_obstacles()
         self.food = self._new_food()
         self._apply_speed()
+        self._board_cache = None
 
     def _apply_speed(self) -> None:
         interval = max(20, int(self.BASE_INTERVAL / max(0.1, self.speed)))
@@ -441,22 +461,26 @@ class Snake(MiniGame):
 
     def stop(self) -> None:
         self._timer.stop()
+        self._watch.stop()
         super().stop()
 
     def restart(self) -> None:
         super().restart()
         self._timer.start()
+        self._watch.start()
         self.setFocus()
 
     def _stop_timers(self) -> None:
         self._timer.stop()
+        self._watch.stop()
 
     def _start_timers(self) -> None:
         if self.running and not self.dead:
             self._timer.start()
+            self._watch.start()
 
     def _tick(self) -> None:
-        if not self.running or self.dead:
+        if not self.running or self.dead or self.paused:
             self._timer.stop()
             return
         if self._queue:
@@ -496,13 +520,16 @@ class Snake(MiniGame):
                 self._queue.pop(0)
 
     def keyPressEvent(self, event) -> None:
-        moves = {
-            Qt.Key.Key_Up: (-1, 0), Qt.Key.Key_W: (-1, 0),
-            Qt.Key.Key_Down: (1, 0), Qt.Key.Key_S: (1, 0),
-            Qt.Key.Key_Left: (0, -1), Qt.Key.Key_A: (0, -1),
-            Qt.Key.Key_Right: (0, 1), Qt.Key.Key_D: (0, 1),
-        }
-        move = moves.get(event.key())
+        # nativeVirtualKey() не зависит от раскладки: WASD работают и на русской
+        move = self._VK_MOVES.get(int(event.nativeVirtualKey() or 0))
+        if move is None:
+            moves = {
+                Qt.Key.Key_Up: (-1, 0), Qt.Key.Key_W: (-1, 0),
+                Qt.Key.Key_Down: (1, 0), Qt.Key.Key_S: (1, 0),
+                Qt.Key.Key_Left: (0, -1), Qt.Key.Key_A: (0, -1),
+                Qt.Key.Key_Right: (0, 1), Qt.Key.Key_D: (0, 1),
+            }
+            move = moves.get(event.key())
         if move is not None:
             self.move(move)
 
@@ -514,7 +541,9 @@ class Snake(MiniGame):
         rect = QRectF(4, 34, side, side)
         step = side / self.SIZE
 
-        key = (int(rect.width()), int(rect.height()), len(self.obstacles))
+        # ключ обязан учитывать не только число препятствий, но и их позиции,
+        # иначе после «Заново» на экране остаётся старая сетка
+        key = (int(rect.width()), int(rect.height()), frozenset(self.obstacles))
         if self._board_cache is None or self._board_for != key:
             board = QPixmap(self.size())
             board.fill(Qt.GlobalColor.transparent)

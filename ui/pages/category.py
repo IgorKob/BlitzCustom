@@ -153,6 +153,13 @@ class CategoryPage(Page):
         self._filter = "all"
         self._shown = PAGE_SIZE
         self._cards: list[ResourceCard] = []
+        self._entries: list[dict] = []
+        # номер поколения сетки: партии карточек, запущенные до _rebuild,
+        # больше не должны дорисовывать себя в уже очищенную сетку
+        self._gen = 0
+        self._loading = False
+        self._grid_columns = 2
+        self._category_total = 0
         self._timer = QTimer(self)
         self._timer.setSingleShot(True)
         self._timer.setInterval(220)
@@ -224,12 +231,13 @@ class CategoryPage(Page):
             return
         bar = self.scroll.verticalScrollBar()
         if bar.maximum() <= 0:
+            # список целиком влез в окно — бесконечный скролл сам не сработает,
+            # поэтому дозаполняем экран сами
+            self._fill_viewport(self._gen)
             return
         if value >= bar.maximum() - 320:
-            if len(self._cards) < len(getattr(self, "_entries", [])):
+            if len(self._cards) < len(self._entries):
                 self._show_more()
-                QTimer.singleShot(80, lambda: self._on_scrolled(
-                    self.scroll.verticalScrollBar().value()))
 
     def resizeEvent(self, event) -> None:
         super().resizeEvent(event)
@@ -253,33 +261,57 @@ class CategoryPage(Page):
 
     def _show_more(self) -> None:
         """Догружает карточки маленькими порциями, чтобы не подвешивать окно."""
-        if getattr(self, "_loading", False):
+        if self._loading:
             return
         start = len(self._cards)
         if start >= len(self._entries):
-    
             return
         self._loading = True
-        self._pending = min(len(self._entries), start + PAGE_SIZE)
+        self._append_batch(self._gen, min(len(self._entries), start + PAGE_SIZE))
 
-        def add_batch() -> None:
-            columns = self._columns()
-            added = 0
-            while len(self._cards) < self._pending and added < 6:
-                index = len(self._cards)
-                card = ResourceCard(self, self._entries[index])
-                self.grid.addWidget(card, index // columns, index % columns)
-                self._cards.append(card)
-                QTimer.singleShot(10, card.refresh)
-                QTimer.singleShot(40, card.load_thumb)
-                added += 1
-            self._shown = len(self._cards)
-            if len(self._cards) < self._pending:
-                QTimer.singleShot(16, add_batch)
-            else:
-                self._loading = False
+    def _append_batch(self, gen: int, target: int) -> None:
+        """Добавляет несколько карточек и планирует следующую порцию.
 
-        add_batch()
+        gen — поколение сетки: если за это время случился _rebuild, порция
+        тихо прекращается, иначе в очищенную сетку попадали бы дубли.
+        """
+        if gen != self._gen:
+            return
+        columns = max(1, self._grid_columns)
+        added = 0
+        while len(self._cards) < target and added < 6:
+            index = len(self._cards)
+            if index >= len(self._entries):
+                break
+            card = ResourceCard(self, self._entries[index])
+            self.grid.addWidget(card, index // columns, index % columns)
+            self._cards.append(card)
+            QTimer.singleShot(10, card.refresh)
+            QTimer.singleShot(40, card.load_thumb)
+            added += 1
+        self._shown = len(self._cards)
+        if len(self._cards) < target:
+            QTimer.singleShot(16, lambda g=gen, t=target: self._append_batch(g, t))
+            return
+        self._loading = False
+        self._update_notice(len(self._entries))
+        self._fill_viewport(gen)
+        # пользователь остался у нижней кромки — прокрутка не сдвинулась,
+        # поэтому сами просим следующую порцию
+        QTimer.singleShot(
+            0, lambda: self._on_scrolled(self.scroll.verticalScrollBar().value()))
+
+    def _fill_viewport(self, gen: int) -> None:
+        """Просит ещё карточек, если прокрутки ещё нет (всё влезло в экран)."""
+        if gen != self._gen or self._loading:
+            return
+        if str(self.controller.settings.get("list_mode", "infinite")) != "infinite":
+            return
+        if len(self._cards) >= len(self._entries):
+            return
+        if self.scroll.verticalScrollBar().maximum() > 0:
+            return
+        self._show_more()
 
     def _matches(self, entry: dict) -> bool:
         haystack = f"{entry.get('name', '')} {entry.get('rel', '')}".lower()
@@ -315,6 +347,8 @@ class CategoryPage(Page):
         return columns
 
     def _rebuild(self) -> None:
+        self._gen += 1
+        self._loading = False
         while self.grid.count():
             item = self.grid.takeAt(0)
             widget = item.widget()
@@ -324,27 +358,31 @@ class CategoryPage(Page):
         self._cards.clear()
 
         items = self.controller.images_in(self.key)
+        self._category_total = len(items)
         if not items:
+            self._entries = []
+            self._visible_total = 0
             self._update_notice(0)
             return
 
         visible = [entry for entry in items if self._matches(entry)]
         visible.sort(key=lambda entry: entry.get("name", ""))
         self._entries = visible
-        page = visible[: self._shown]
-
-        columns = self._columns()
-        for index, entry in enumerate(page):
-            card = ResourceCard(self, entry)
-            self.grid.addWidget(card, index // columns, index % columns)
-            self._cards.append(card)
+        self._grid_columns = self._columns()
         self.grid.setAlignment(Qt.AlignmentFlag.AlignHCenter | Qt.AlignmentFlag.AlignTop)
         self.grid_host.setMinimumWidth(0)
         self.grid_host.setMaximumWidth(16777215)
         self._visible_total = len(visible)
         self._update_notice(len(visible))
-        self._schedule_thumbs()
         self.grid_host.update()
+
+        # карточки добавляются порциями по таймеру: даже после долгой прокрутки
+        # смена размера окна не создаёт сотни виджетов в одном кадре
+        self._shown = min(max(PAGE_SIZE, self._shown), max(PAGE_SIZE, len(visible)))
+        if not visible:
+            return
+        self._loading = True
+        self._append_batch(self._gen, min(len(visible), self._shown))
 
     def _update_more_button(self) -> None:
         """Показывает кнопку догрузки, если есть что показывать."""
@@ -368,7 +406,7 @@ class CategoryPage(Page):
         QTimer.singleShot(30, next_batch)
 
     def _update_notice(self, count: int) -> None:
-        total = len(self.controller.images_in(self.key))
+        total = self._category_total
         if total == 0:
             if self.controller.busy_images:
                 self.notice.setText("Индексируем ресурсы игры…")
@@ -395,6 +433,4 @@ class CategoryPage(Page):
     def on_show(self) -> None:
         if not self._cards:
             self._rebuild()
-        else:
-            self._schedule_thumbs()
         super().on_show()
