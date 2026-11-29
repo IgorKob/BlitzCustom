@@ -776,9 +776,11 @@ class MainWindow(QMainWindow):
 
     def _is_same_version(self, info: dict) -> bool:
         """Обновление не предлагаем, если это та же версия, что установлена."""
+        import utils as _utils
+
         version = str(info.get("version") or "").lstrip("vV")
         seen = str(self.controller.settings.get("update_seen") or "")
-        if version and version == str(utils.APP_VERSION):
+        if version and version == str(_utils.APP_VERSION):
             # запоминаем, что эта версия уже установлена
             self.controller.settings.set("update_seen", version)
             self.controller.settings.save()
@@ -796,7 +798,8 @@ class MainWindow(QMainWindow):
         from .update import DownloadDialog, UpdateDialog
 
         if self._is_same_version(info):
-            self.show_toast(f"Установлена актуальная версия {utils.APP_VERSION}", "info")
+            import utils as _utils
+            self.show_toast(f"Установлена актуальная версия {_utils.APP_VERSION}", "info")
             return
 
         dialog = UpdateDialog(self, info)
