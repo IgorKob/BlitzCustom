@@ -5,7 +5,14 @@ from pathlib import Path
 
 from PySide6.QtCore import Qt, QTimer, QUrl
 from PySide6.QtGui import QDesktopServices, QFont
-from PySide6.QtWidgets import QHBoxLayout, QLabel, QPlainTextEdit, QVBoxLayout, QWidget
+from PySide6.QtWidgets import (
+    QHBoxLayout,
+    QLabel,
+    QPlainTextEdit,
+    QSizePolicy,
+    QVBoxLayout,
+    QWidget,
+)
 
 import utils
 from .. import theme
@@ -55,8 +62,18 @@ class LogsPage(Page):
             " color: #D9D4F0; border: 1px solid rgba(255,255,255,0.08);"
             " border-radius: 10px; padding: 8px; }")
         self.view.setLineWrapMode(QPlainTextEdit.LineWrapMode.NoWrap)
+        self.view.setTextInteractionFlags(
+            Qt.TextInteractionFlag.TextSelectableByMouse
+            | Qt.TextInteractionFlag.TextSelectableByKeyboard)
+        self.view.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
+        self.view.setMinimumHeight(420)
         panel_layout.addWidget(self.view, 1)
-        self.add(panel)
+        self.add(panel, animate=False)
+        # панель журнала занимает всё оставшееся место страницы
+        self.body.setStretchFactor(panel, 1)
+        panel.setMinimumHeight(460)
+        panel.setSizePolicy(QSizePolicy.Policy.Expanding,
+                            QSizePolicy.Policy.Expanding)
 
         # обновляем содержимое раз в 2 секунды, пока вкладка открыта
         self._timer = QTimer(self)

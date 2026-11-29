@@ -50,6 +50,7 @@ class MiniGame(QWidget):
         self.setMinimumSize(9 * self.CELL, 9 * self.CELL)
         self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
         self._running = False
+        self._paused = False
 
     def start(self) -> None:
         global _active
@@ -67,7 +68,30 @@ class MiniGame(QWidget):
     def restart(self) -> None:
         """Начать заново, не останавливая игру."""
         self.reset_game()
+        self._paused = False
         self.update()
+
+    def pause(self) -> None:
+        """Замораживает игру."""
+        self._paused = True
+        self._stop_timers()
+        self.update()
+
+    def resume(self) -> None:
+        """Продолжает игру после паузы."""
+        self._paused = False
+        self._start_timers()
+        self.update()
+
+    def _stop_timers(self) -> None:
+        pass
+
+    def _start_timers(self) -> None:
+        pass
+
+    @property
+    def paused(self) -> bool:
+        return getattr(self, "_paused", False)
 
     @property
     def running(self) -> bool:
@@ -124,6 +148,13 @@ class Minesweeper(MiniGame):
     def restart(self) -> None:
         super().restart()
         self._timer.start()
+
+    def _stop_timers(self) -> None:
+        self._timer.stop()
+
+    def _start_timers(self) -> None:
+        if self.running and not self.lost and not self.won:
+            self._timer.start()
 
     def _tick(self) -> None:
         if not self.running or self.lost or self.won:
@@ -386,6 +417,13 @@ class Snake(MiniGame):
         super().restart()
         self._timer.start()
         self.setFocus()
+
+    def _stop_timers(self) -> None:
+        self._timer.stop()
+
+    def _start_timers(self) -> None:
+        if self.running and not self.dead:
+            self._timer.start()
 
     def _tick(self) -> None:
         if not self.running or self.dead:

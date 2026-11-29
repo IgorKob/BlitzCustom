@@ -43,15 +43,16 @@ class ResourceCard(GlassPanel):
         except (TypeError, ValueError):
             scale = 1.0
         scale = max(0.8, min(1.5, scale))
-        self.setMinimumHeight(int(196 * scale))
-        self.setMinimumWidth(int(220 * scale))
+        self.tile_scale = scale
+        self.setFixedHeight(int(196 * scale))
+        self.setFixedWidth(int(220 * scale))
 
         layout = QVBoxLayout(self)
         layout.setContentsMargins(10, 10, 10, 8)
         layout.setSpacing(6)
 
         self.thumb = Thumb(self, radius=9, placeholder="нет файла")
-        self.thumb.setFixedHeight(88)
+        self.thumb.setFixedHeight(int(88 * getattr(self, "tile_scale", 1.0)))
         layout.addWidget(self.thumb)
 
         title_row = QHBoxLayout()
@@ -314,8 +315,7 @@ class CategoryPage(Page):
         """Показывает кнопку догрузки, если есть что показывать."""
         total = len(getattr(self, "_entries", []))
         left = max(0, total - len(self._cards))
-        paged = str(self.controller.settings.get("list_mode", "infinite")) == "paged"
-        visible = paged and left > 0
+        visible = left > 0
         self.more.setVisible(visible)
         if visible:
             self.more.setText(f"Показать ещё ({left})")

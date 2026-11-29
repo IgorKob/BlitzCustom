@@ -414,6 +414,7 @@ class SettingsPage(Page):
         self.controller.settings.save()
         self._dirty = False
         self.apply_button.setEnabled(False)
+        self.controller.display_changed.emit()
         self.window.show_toast("Настройки применены", "ok")
 
     def _save_display(self) -> None:

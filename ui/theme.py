@@ -200,7 +200,36 @@ def app_stylesheet() -> str:
         selection-background-color: rgba(139, 92, 246, 0.45);
         outline: none;
     }}
-    QCheckBox {{ spacing: 8px; }}
+    QSlider {{ min-height: 22px; }}
+QSlider::groove:horizontal {{
+    height: 6px;
+    border-radius: 3px;
+    background: rgba(255, 255, 255, 0.14);
+}}
+QSlider::sub-page:horizontal {{
+    height: 6px;
+    border-radius: 3px;
+    background: qlineargradient(x1:0, y1:0, x2:1, y2:0,
+        stop:0 {C_ACCENT}, stop:1 {C_ACCENT_LIGHT});
+}}
+QSlider::add-page:horizontal {{
+    height: 6px;
+    border-radius: 3px;
+    background: rgba(255, 255, 255, 0.10);
+}}
+QSlider::handle:horizontal {{
+    width: 16px;
+    height: 16px;
+    margin: -6px 0;
+    border-radius: 8px;
+    background: #F4F1FF;
+    border: 2px solid {C_ACCENT_LIGHT};
+}}
+QSlider::handle:horizontal:hover {{
+    background: #FFFFFF;
+    border-color: {C_FOCUS};
+}}
+QCheckBox {{ spacing: 8px; }}
     QCheckBox::indicator {{
         width: 18px; height: 18px; border-radius: 6px;
         border: 1px solid {C_BORDER};
