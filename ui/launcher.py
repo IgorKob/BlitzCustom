@@ -163,16 +163,15 @@ class GameLauncher(QWidget):
             return False
         self.ensure_tray()
 
+        # Заставка — только оформление: запуск не должен от неё зависеть.
         if splash_first:
             try:
                 self.splash = SplashWindow(image, sound)
-                self.splash.finished.connect(lambda: self._start_process(exe))
                 self.splash.show_center()
             except Exception:
-                # заставка не создалась — запускаем игру сразу
-                self._start_process(exe)
-        else:
-            self._start_process(exe)
+                import logging
+                logging.getLogger("blitz").exception("Заставка не открылась")
+        self._start_process(exe)
         return True
 
     def reset(self) -> None:

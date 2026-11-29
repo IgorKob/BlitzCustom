@@ -38,7 +38,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from utils import LOG
+from utils import LOG, assets_dir
 
 from . import sounds, theme
 from .animations import DURATION_PAGE, MOTION, fade_in, fade_out
@@ -793,7 +793,12 @@ class MainWindow(QMainWindow):
             sound = default if default.is_file() else None
         self.launcher.auto_play = bool(
             self.controller.settings.get("auto_play", False))
-        launched = self.launcher.launch(exe, image=image, sound=sound)
+        try:
+            launched = self.launcher.launch(exe, image=image, sound=sound)
+        except Exception as exc:      # noqa: BLE001 - покажем причину пользователю
+            log.exception("Запуск не удался")
+            self._launch_problem("Не удалось запустить игру", str(exc))
+            return
         if not launched:
             # предыдущая попытка «зависла» — сбрасываем и пробуем снова
             log.info("Запуск уже идёт, сбрасываю состояние и пробую ещё раз")
