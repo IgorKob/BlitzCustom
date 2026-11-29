@@ -774,6 +774,8 @@ class MainWindow(QMainWindow):
         if sound is None:
             default = assets_dir() / "launch.wav"
             sound = default if default.is_file() else None
+        self.launcher.auto_play = bool(
+            self.controller.settings.get("auto_play", False))
         if not self.launcher.launch(exe, image=image, sound=sound):
             self.show_toast("Игра уже запущена.", "info")
 

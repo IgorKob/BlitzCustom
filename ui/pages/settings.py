@@ -119,6 +119,15 @@ class SettingsPage(Page):
         exe_row.addWidget(self.exe_find)
         exe_row.addStretch(1)
         game_section.row("Запуск игры", exe_buttons)
+
+        self.auto_play_check = QCheckBox(
+            "Нажимать «Играть» в клиенте Lesta автоматически (экспериментально)", self)
+        self.auto_play_check.setFont(theme.font(9))
+        self.auto_play_check.setToolTip(
+            "Клиент Tanks Blitz не имеет отдельного exe игры: бой запускает он сам. "
+            "Опция находит окно клиента и нажимает кнопку за вас.")
+        self.auto_play_check.stateChanged.connect(self._save_auto_play)
+        game_section.row("Автозапуск боя", self.auto_play_check)
         self.add(game_section)
 
         # --- обработка ---
@@ -273,6 +282,7 @@ class SettingsPage(Page):
             except Exception:
                 exe_path = ""
         self.exe_edit.setText(exe_path)
+        self.auto_play_check.setChecked(bool(settings.get("auto_play", False)))
         self.experimental_check.setChecked(
             bool(settings.get("sound_experimental", False)))
         self.backup_check.blockSignals(False)
@@ -302,6 +312,10 @@ class SettingsPage(Page):
             if path.is_file():
                 return path.name
         return default
+
+    def _save_auto_play(self) -> None:
+        self.controller.settings.set("auto_play", self.auto_play_check.isChecked())
+        self.controller.settings.save()
 
     def _browse_exe(self) -> None:
         """Выбор exe игры через проводник."""

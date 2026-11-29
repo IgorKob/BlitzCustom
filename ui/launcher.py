@@ -111,6 +111,8 @@ class GameLauncher(QWidget):
         self._started_at: float | None = None
         self._launcher_tried = False
         self._seen_game = False
+        self._auto_ticks = 0
+        self._auto_done = False
         self._poll_ticks = 0
         self._poll = QTimer(self)
         self._poll.setInterval(1200)
@@ -187,6 +189,10 @@ class GameLauncher(QWidget):
         self.process.start(str(exe), [])
         # следим за процессом игры по имени: exe может перезапускать себя
         self._poll.start()
+        self._auto_ticks = 0
+        self._auto_done = False
+        if getattr(self, "auto_play", False):
+            QTimer.singleShot(1500, self._auto_play_tick)
         QTimer.singleShot(2500, self._check_started)
 
     # имена процессов, которые означают «игра или её лаунчер запущены»
@@ -208,6 +214,29 @@ class GameLauncher(QWidget):
             if name in self.GAME_PROCESSES and name != "blitzcustom.exe":
                 found.append(name)
         return found
+
+    def _auto_play_tick(self) -> None:
+        """Ждёт окно клиента и нажимает в нём «Играть»."""
+        import logging
+        log = logging.getLogger("blitz")
+        if self._auto_done or not getattr(self, "auto_play", False):
+            return
+        self._auto_ticks += 1
+        if self._auto_ticks > 60:          # минута ожидания
+            log.info("Автонажатие «Играть»: окно клиента не найдено")
+            return
+        try:
+            from .autoclick import click_play_button, find_client_window
+            hwnd = find_client_window()
+            if hwnd is not None:
+                log.info("Автонажатие «Играть» в окне клиента")
+                click_play_button(hwnd)
+                self._auto_done = True
+                return
+        except Exception as exc:      # noqa: BLE001 - автоматизация не критична
+            log.warning("Автонажатие не удалось: %s", exc)
+            return
+        QTimer.singleShot(1000, self._auto_play_tick)
 
     def _game_running(self) -> bool:
         """Проверяет, запущен ли процесс игры (по имени)."""

@@ -11,6 +11,7 @@ DEFAULTS: dict = {
     "version": 1,
     "game_root": "",
     "game_exe": "",
+    "auto_play": False,
     "data_dir": "",
     "loading_root": "",
     "game_version": "",
