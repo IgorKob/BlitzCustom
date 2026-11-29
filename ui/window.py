@@ -322,7 +322,7 @@ class Hero(QWidget):
         painter.end()
 
     def _paint_center(self, painter: QPainter, rect: QRectF) -> None:
-        font_big = theme.font(46, QFont.Weight.Bold, 0.8)
+        font_big = theme.display_font(54)
         metrics = QFontMetricsF(font_big)
         width = metrics.horizontalAdvance(APP_TITLE)
         title_rect = QRectF(rect.center().x() - width / 2, rect.y() + 74, width, 64)

@@ -160,7 +160,7 @@ class SettingsPage(Page):
         display = _Section(self, "Отображение списков",
                            "Как показывать карточки ресурсов")
         self.tile_slider = QSlider(Qt.Orientation.Horizontal, self)
-        self.tile_slider.setRange(80, 150)
+        self.tile_slider.setRange(20, 200)
         self.tile_slider.setValue(100)
         self.tile_slider.valueChanged.connect(self._mark_dirty)
         self.tile_hint = QLabel("100 %")

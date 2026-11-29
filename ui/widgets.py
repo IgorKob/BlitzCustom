@@ -383,6 +383,28 @@ class GlassPanel(QWidget):
             self.set_glow(glow)
 
     # анимируемое свойство наведения
+    def setText(self, text: str) -> None:      # noqa: N802 - API Qt
+        super().setText(text)
+        self._resize_to_text()
+
+    def _resize_to_text(self) -> None:
+        """Подгоняет ширину под текст и мягко анимирует изменение."""
+        fm = QFontMetrics(theme.font(10, QFont.Weight.Medium))
+        text = self.text()
+        need = fm.horizontalAdvance(text) + (34 if getattr(self, "icon_kind", "") else 26) + 24
+        need = max(need, 96)
+        current = self.width() or self.minimumWidth()
+        if abs(current - need) < 2:
+            self.setMinimumWidth(need)
+            return
+        animation = QPropertyAnimation(self, b"minimumWidth", self)
+        animation.setDuration(240)
+        animation.setStartValue(current)
+        animation.setEndValue(need)
+        animation.setEasingCurve(QEasingCurve.Type.OutBack)
+        animation.start(QPropertyAnimation.DeletionPolicy.DeleteWhenStopped)
+        self.setMaximumWidth(need)
+
     def _get_hover(self) -> float:
         return self._hover_t
 
@@ -1165,3 +1187,45 @@ def header_row(title: str, subtitle: str = "") -> QWidget:
         sub.setWordWrap(True)
         layout.addWidget(sub)
     return widget
+
+
+class GradientTitle(QWidget):
+    """Заголовок с градиентной заливкой и мягким свечением."""
+
+    def __init__(self, text: str, parent=None, size: int = 26,
+                 from_color: str = "#FFFFFF", to_color: str = "#C4B5FD"):
+        super().__init__(parent)
+        self._text = text
+        self._size = size
+        self._from = QColor(from_color)
+        self._to = QColor(to_color)
+        font = theme.display_font(size)
+        metrics = QFontMetricsF(font)
+        self.setMinimumHeight(int(metrics.height()) + 8)
+        self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
+        self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, True)
+
+    def setText(self, text: str) -> None:      # noqa: N802 - API Qt
+        self._text = text
+        self.update()
+
+    def paintEvent(self, event) -> None:
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
+        font = theme.display_font(self._size)
+        metrics = QFontMetricsF(font)
+        rect = QRectF(self.rect()).adjusted(2, 0, -2, 0)
+        path = QPainterPath()
+        baseline = rect.y() + (rect.height() + metrics.ascent() - metrics.descent()) / 2
+        path.addText(rect.x(), baseline, font, self._text)
+
+        gradient = QLinearGradient(rect.topLeft(), rect.bottomRight())
+        gradient.setColorAt(0.0, self._from)
+        gradient.setColorAt(0.55, QColor("#EDE9FE"))
+        gradient.setColorAt(1.0, self._to)
+
+        painter.setPen(QPen(QColor(139, 92, 246, 120), 0.6))
+        painter.setBrush(Qt.BrushStyle.NoBrush)
+        painter.drawPath(path)
+        painter.fillPath(path, gradient)
+        painter.end()

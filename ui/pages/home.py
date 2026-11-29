@@ -425,7 +425,7 @@ class Tagline(QWidget):
 
     def __init__(self, parent=None):
         super().__init__(parent)
-        self.setFixedHeight(74)
+        self.setFixedHeight(86)
         self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, True)
 
     def paintEvent(self, event) -> None:
@@ -433,9 +433,9 @@ class Tagline(QWidget):
         painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
         rect = QRectF(self.rect())
 
-        title = QRectF(rect.x() + 6, rect.y() + 2, rect.width() - 12, 44)
+        title = QRectF(rect.x() + 6, rect.y() + 2, rect.width() - 12, 52)
         paint_gradient_text(painter, title, "Настрой игру под себя",
-                            theme.font(24, QFont.Weight.Bold, 0.4),
+                            theme.display_font(30),
                             QColor("#FFFFFF"), QColor("#A78BFA"),
                             glow=QColor(139, 92, 246, 120), align_center=False)
 
@@ -486,6 +486,7 @@ class HomePage(Page):
 
     # ------------------------------------------------------------- данные
     def refresh(self) -> None:
+        self._sync_play_button()
         stats = self.controller.stats()
         self.status_card.set_result(stats.game_found, stats.game_path)
         self.preview.set_codes(self.controller.assigned_codes())
@@ -500,10 +501,29 @@ class HomePage(Page):
         self.window.statusbar.set_status("Поиск игры…", "busy")
         self.controller.detect()
 
+    def _sync_play_button(self) -> None:
+        """Показывает «Игра не найдена», если игра не обнаружена."""
+        game = getattr(self.controller, "game", None)
+        found = bool(game is not None and getattr(game, "root", None))
+        if not found:
+            self.play_button.setText("Игра не найдена")
+            self.play_button.setEnabled(False)
+            self.play_button.setToolTip("Укажите папку с игрой в настройках")
+            return
+        if not getattr(self, "_game_running", False):
+            self.play_button.setText("Играть")
+            self.play_button.setEnabled(True)
+            self.play_button.setToolTip("Запустить Tanks Blitz")
+
     def set_game_running(self, running: bool) -> None:
         """Пока игра запущена, кнопка неактивна и подписана по-другому."""
+        self._game_running = running
         if not hasattr(self, "play_button"):
             return
+        if not running:
+            self._sync_play_button()
+            if not self.play_button.isEnabled():
+                return
         self.play_button.setEnabled(not running)
         self.play_button.setText("Игра запущена" if running else "Играть")
         self.play_button.setToolTip(

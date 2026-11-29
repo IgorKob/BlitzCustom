@@ -42,7 +42,7 @@ class ResourceCard(GlassPanel):
             scale = float(page.controller.settings.get("tile_size", 1.0))
         except (TypeError, ValueError):
             scale = 1.0
-        scale = max(0.8, min(1.5, scale))
+        scale = max(0.2, min(2.0, scale))
         self.tile_scale = scale
         self.setFixedHeight(int(196 * scale))
         self.setFixedWidth(int(220 * scale))

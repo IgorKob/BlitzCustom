@@ -146,6 +146,7 @@ class Minesweeper(MiniGame):
 
     def stop(self) -> None:
         self._timer.stop()
+        self._watch.stop()
         super().stop()
 
     def restart(self) -> None:
@@ -366,7 +367,19 @@ class Snake(MiniGame):
         self._timer = QTimer(self)
         self._timer.setInterval(self.BASE_INTERVAL)
         self._timer.timeout.connect(self._tick)
+        # сторож: если таймер по какой-то причине встал — поднимаем его снова
+        self._watch = QTimer(self)
+        self._watch.setInterval(600)
+        self._watch.timeout.connect(self._watchdog)
         self.reset_game()
+
+    def _watchdog(self) -> None:
+        if not self.running or self.paused or self.dead:
+            return
+        if not self._timer.isActive():
+            import logging
+            logging.getLogger("blitz").info("Змейка: таймер перезапущен сторожем")
+            self._timer.start()
 
     def reset_game(self) -> None:
         middle = self.SIZE // 2
@@ -421,6 +434,7 @@ class Snake(MiniGame):
     def start(self) -> None:
         super().start()
         self._timer.start()
+        self._watch.start()
         self.setFocus()
 
     def stop(self) -> None:
@@ -579,9 +593,18 @@ class Snake(MiniGame):
                          int(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter),
                          "WASD / стрелки")
         if self.dead:
+            painter.setBrush(QColor(10, 6, 24, 190))
+            painter.setPen(Qt.PenStyle.NoPen)
+            painter.drawRoundedRect(rect, 12, 12)
             painter.setPen(QColor(248, 113, 113))
-            painter.setFont(theme.font(11, QFont.Weight.DemiBold))
-            painter.drawText(rect, int(Qt.AlignmentFlag.AlignCenter), "Игра окончена")
+            painter.setFont(theme.font(16, QFont.Weight.DemiBold))
+            painter.drawText(rect.adjusted(0, -18, 0, -18),
+                             int(Qt.AlignmentFlag.AlignCenter), "Игра окончена")
+            painter.setPen(QColor(226, 214, 255))
+            painter.setFont(theme.font(10))
+            painter.drawText(rect.adjusted(0, 22, 0, 22),
+                             int(Qt.AlignmentFlag.AlignCenter),
+                             "Нажмите «Заново», чтобы сыграть ещё")
         painter.end()
 
 

@@ -13,7 +13,7 @@ def run() -> int:
 
     from .animations import MOTION
     from .controller import AppController
-    from .theme import app_stylesheet, font
+    from .theme import app_stylesheet, font, load_fonts
     from .window import MainWindow
 
     setup_logging()
@@ -23,6 +23,7 @@ def run() -> int:
     app.setApplicationName(APP_NAME)
     app.setApplicationVersion(APP_VERSION)
     app.setStyleSheet(app_stylesheet())
+    load_fonts()
     app.setFont(font(9))
 
     from .boot import BootScreen

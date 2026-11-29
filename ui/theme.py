@@ -115,9 +115,33 @@ def font(size: int = TYPE_BODY, weight: QFont.Weight = QFont.Weight.Normal,
 
 
 # Роли типографики: одинаковые размеры и веса во всех экранах
-def display_font() -> QFont:
-    """Крупный заголовок экрана."""
-    return font(TYPE_TITLE, QFont.Weight.DemiBold, -0.2)
+DISPLAY_FAMILY = "Bangers"
+
+
+def load_fonts() -> None:
+    """Подключает шрифты из assets/fonts (акцидентный шрифт заголовков)."""
+    import utils
+
+    folder = utils.assets_dir() / "fonts"
+    if not folder.is_dir():
+        return
+    for path in folder.glob("*.ttf"):
+        QFontDatabase.addApplicationFont(str(path))
+
+
+def display_font(size: int | None = None) -> QFont:
+    """Крупный заголовок экрана.
+
+    Без аргумента — обычный заголовок интерфейса. С размером — акцидентный
+    шрифт (Bangers) для логотипа и крупных надписей.
+    """
+    if size is None:
+        return font(TYPE_TITLE, QFont.Weight.DemiBold, -0.2)
+    family = DISPLAY_FAMILY if DISPLAY_FAMILY in QFontDatabase.families() else resolve_font_family()
+    result = QFont(family, size)
+    result.setWeight(QFont.Weight.Bold)
+    result.setHintingPreference(QFont.HintingPreference.PreferNoHinting)
+    return result
 
 
 def section_font() -> QFont:
