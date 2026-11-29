@@ -26,6 +26,37 @@ API_URL = "https://api.github.com/repos/IgorKob/BlitzCustom/releases/latest"
 VERSION_URL = "https://raw.githubusercontent.com/IgorKob/BlitzCustom/main/version.json"
 
 
+def _parse_date(value: str):
+    """Разбирает ISO-дату публикации релиза."""
+    import datetime as _dt
+
+    raw = str(value or "").strip()
+    if not raw:
+        return None
+    raw = raw.replace("Z", "+00:00")
+    try:
+        parsed = _dt.datetime.fromisoformat(raw)
+        if parsed.tzinfo is not None:
+            parsed = parsed.astimezone(_dt.timezone.utc).replace(tzinfo=None)
+        return parsed
+    except ValueError:
+        pass
+    for fmt in ("%Y-%m-%dT%H:%M:%S", "%Y-%m-%d %H:%M:%S", "%Y-%m-%dT%H:%M:%S.%f"):
+        try:
+            return _dt.datetime.strptime(raw, fmt)
+        except ValueError:
+            continue
+    try:
+        return _dt.datetime.fromtimestamp(float(raw))
+    except (TypeError, ValueError, OSError):
+        return None
+
+
+def _build_time():
+    """Дата сборки текущей версии."""
+    return _parse_date(getattr(utils, "BUILD_TIME", ""))
+
+
 def _version_tuple(text: str) -> tuple[int, ...]:
     """0.7a -> (0, 0, 7, 1): буква считается младшим разрядом."""
     result: list[int] = []
@@ -63,6 +94,7 @@ class UpdateChecker(QObject):
             "tag_name": data.get("version", ""),
             "body": data.get("notes", ""),
             "html_url": data.get("page", ""),
+            "published_at": data.get("published", ""),
             "assets": [{"name": (data.get("installer", "").rsplit("/", 1) or [""])[-1],
                         "browser_download_url": data.get("installer", "")}],
         }
@@ -128,7 +160,15 @@ class UpdateChecker(QObject):
         if not tag:
             self.failed.emit("GitHub не вернул версию релиза")
             return
-        if _version_tuple(tag) <= _version_tuple(utils.APP_VERSION):
+        published = _parse_date((data or {}).get("published_at", ""))
+        built = _build_time()
+        newer = None
+        if published is not None and built is not None:
+            # надёжнее сравнивать даты публикации, а не строки версий
+            newer = published > built
+        if newer is None:
+            newer = _version_tuple(tag) > _version_tuple(utils.APP_VERSION)
+        if not newer:
             self.failed.emit(f"установлена актуальная версия {utils.APP_VERSION}")
             return
         if not installer:
@@ -136,7 +176,8 @@ class UpdateChecker(QObject):
             return
         log.info("Доступно обновление: %s -> %s", utils.APP_VERSION, tag)
         self.found.emit({"version": tag, "notes": notes, "url": installer,
-                         "page": page})
+                         "page": page,
+                         "published": (data or {}).get("published_at", "")})
 
 
 # --------------------------------------------------------------------------
@@ -209,7 +250,9 @@ class UpdateDialog(_GlassDialog):
     def __init__(self, parent, info: dict):
         super().__init__(parent, "Доступно обновление")
 
-        title = QLabel(f"Вышла версия {info['version']}", self._panel)
+        published = str(info.get("published") or "")[:10]
+        title = QLabel(f"Вышла версия {info['version']}"
+                       + (f" · {published}" if published else ""), self._panel)
         title.setFont(theme.font(15, theme.QFont.Weight.DemiBold))
         self.layout.addWidget(title)
 

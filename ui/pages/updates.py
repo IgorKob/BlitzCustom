@@ -95,7 +95,9 @@ class UpdatesPage(Page):
     def _on_found(self, info: dict) -> None:
         self._info = info
         self.status.setText("Доступна новая версия")
-        self.latest.setText(f"Новая версия: {info['version']}")
+        published = str(info.get("published") or "")[:10]
+        self.latest.setText(f"Новая версия: {info['version']}"
+                            + (f" · опубликована {published}" if published else ""))
         self.notes.setPlainText(info.get("notes") or "Список изменений пуст")
         self.download_button.setEnabled(True)
 
