@@ -25,6 +25,7 @@ from PySide6.QtWidgets import (
 from . import sounds, theme
 
 _active: "MiniGame | None" = None
+_active_game: "MiniGame | None" = None
 _tiles: list = []
 
 
@@ -53,7 +54,8 @@ class MiniGame(QWidget):
         self._paused = False
 
     def start(self) -> None:
-        global _active
+        global _active, _active_game
+        _active_game = self
         if _active is not None and _active is not self:
             stop_others(None)
         _active = self
@@ -479,8 +481,9 @@ class Snake(MiniGame):
     def paintEvent(self, event) -> None:
         painter = QPainter(self)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
-        side = min(self.width(), self.height() - 26)
-        rect = QRectF(0, 26, side, side)
+        # поле занимает почти всю доступную площадь
+        side = min(self.width() - 8, self.height() - 40)
+        rect = QRectF(4, 34, side, side)
         step = side / self.SIZE
 
         painter.setPen(Qt.PenStyle.NoPen)
@@ -500,11 +503,16 @@ class Snake(MiniGame):
                 QRectF(rect.x() + col * step + 1.5, rect.y() + row * step + 1.5,
                        step - 3, step - 3), 4, 4)
 
-        painter.setBrush(QColor(45, 212, 191, 225))
+        # тело змейки: градиент от головы к хвосту, скругления крупнее
+        total = max(1, len(self.body))
         for index, (row, col) in enumerate(self.body):
+            fade = 1.0 - index / (total * 1.6)
             cell = QRectF(rect.x() + col * step + 1.5, rect.y() + row * step + 1.5,
                           step - 3, step - 3)
-            painter.drawRoundedRect(cell, 5, 5)
+            painter.setBrush(QColor(
+                int(45 + 30 * (1 - fade)), int(212 - 60 * (1 - fade)),
+                int(191 - 40 * (1 - fade)), int(120 + 105 * fade)))
+            painter.drawRoundedRect(cell, min(9.0, step * 0.32), min(9.0, step * 0.32))
             if index == 0:
                 painter.setBrush(QColor(12, 8, 28, 230))
                 eye = step * 0.12
@@ -529,10 +537,15 @@ class Snake(MiniGame):
                 painter.drawPolygon(poly)
                 painter.setBrush(QColor(45, 212, 191, 225))
 
-        painter.setBrush(QColor(244, 114, 182, 235))
-        painter.drawRoundedRect(
-            QRectF(rect.x() + self.food[1] * step + 1.5,
-                   rect.y() + self.food[0] * step + 1.5, step - 3, step - 3), 5, 5)
+        # яблоко: круг с листиком
+        food_cell = QRectF(rect.x() + self.food[1] * step + 2,
+                           rect.y() + self.food[0] * step + 2, step - 4, step - 4)
+        painter.setBrush(QColor(248, 113, 113, 240))
+        painter.drawEllipse(food_cell.adjusted(1, 1, -1, -1))
+        painter.setBrush(QColor(74, 222, 128, 230))
+        painter.drawEllipse(QPointF(food_cell.center().x() + step * 0.14,
+                                    food_cell.top() + step * 0.10),
+                            step * 0.11, step * 0.06)
 
         painter.setPen(QColor(237, 233, 254, 230))
         painter.setFont(theme.font(10, QFont.Weight.DemiBold))
@@ -552,7 +565,11 @@ class Snake(MiniGame):
 
 
 def handle_global_key(event) -> bool:
-    """Перехват клавиш на уровне приложения."""
+    """Перехват клавиш на уровне приложения: работает при любом фокусе."""
+    game = _active_game
+    if game is not None and game.running and isinstance(game, Snake):
+        game.keyPressEvent(event)
+        return True
     for tile in list(_tiles):
         if tile.game.running and isinstance(tile.game, Snake):
             tile.game.keyPressEvent(event)

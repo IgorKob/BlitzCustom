@@ -764,7 +764,21 @@ class MainWindow(QMainWindow):
         downloader = DownloadDialog(self, info["url"], target)
         downloader.start()
         if downloader.exec() == QDialog.DialogCode.Accepted and target.is_file():
-            QProcess.startDetached(str(target), [])
+            # запускаем установщик после полного выхода приложения:
+            # иначе дочерний процесс onefile теряет родителя и падает
+            import os
+            import subprocess
+
+            script = Path(tempfile.gettempdir()) / "blitz_update.cmd"
+            script.write_text(
+                "@echo off\r\n"
+                "timeout /t 2 /nobreak >nul\r\n"
+                f'start "" "{target}"\r\n'
+                'del "%~f0" >nul 2>&1\r\n',
+                encoding="cp866", errors="ignore")
+            subprocess.Popen(["cmd", "/c", str(script)],
+                             creationflags=getattr(subprocess, "DETACHED_PROCESS", 0)
+                             | getattr(subprocess, "CREATE_NO_WINDOW", 0))
             QApplication.quit()
 
     def _update_play_state(self) -> None:

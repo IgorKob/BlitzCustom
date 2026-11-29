@@ -133,15 +133,8 @@ class _GlassDialog(QDialog):
         top.addWidget(self.close_button)
         self.layout.addLayout(top)
 
-    # перетаскивание за панель
-    def mousePressEvent(self, event) -> None:
-        self._drag = event.globalPosition().toPoint() - self.frameGeometry().topLeft()
-        super().mousePressEvent(event)
+    # окно закреплено по центру экрана: перетаскивание отключено
 
-    def mouseMoveEvent(self, event) -> None:
-        if getattr(self, "_drag", None) is not None and event.buttons():
-            self.move(event.globalPosition().toPoint() - self._drag)
-        super().mouseMoveEvent(event)
 
 
 class UpdateDialog(_GlassDialog):
@@ -161,10 +154,15 @@ class UpdateDialog(_GlassDialog):
         self.layout.addWidget(text)
 
         if info.get("notes"):
-            notes = QLabel(info["notes"], self._panel)
-            notes.setWordWrap(True)
-            notes.setMaximumHeight(120)
-            notes.setStyleSheet("color: rgba(196, 181, 253, 0.85); font-size: 11px;")
+            notes = QPlainTextEdit(self._panel)
+            notes.setPlainText(info["notes"])
+            notes.setReadOnly(True)
+            notes.setFixedHeight(150)
+            notes.setStyleSheet(
+                "QPlainTextEdit { background: rgba(10, 8, 24, 0.55);"
+                " color: rgba(226, 214, 255, 0.92); border: 1px solid"
+                " rgba(196,181,253,0.25); border-radius: 10px; padding: 8px;"
+                " font-size: 11px; }")
             self.layout.addWidget(notes)
 
         buttons = QHBoxLayout()
@@ -228,6 +226,21 @@ class DownloadDialog(_GlassDialog):
         self.layout.addWidget(self.status)
 
         # сигналы из фонового потока приходят в GUI безопасно
+        self._player = None
+        music = utils.assets_dir() / "update.mp3"
+        if music.is_file():
+            try:
+                from PySide6.QtCore import QUrl
+                from PySide6.QtMultimedia import QAudioOutput, QMediaPlayer
+                self._player = QMediaPlayer(self)
+                audio = QAudioOutput(self)
+                audio.setVolume(0.45)
+                self._player.setAudioOutput(audio)
+                self._player.setSource(QUrl.fromLocalFile(str(music)))
+                self._player.setLoops(QMediaPlayer.Loops.Infinite)
+            except Exception:
+                self._player = None
+
         self.progress.connect(self._on_progress)
         self.completed.connect(self._on_completed)
 
@@ -237,7 +250,14 @@ class DownloadDialog(_GlassDialog):
         self.reject()
 
     def start(self) -> None:
+        if self._player is not None:
+            self._player.play()
         threading.Thread(target=self._download, daemon=True).start()
+
+    def closeEvent(self, event) -> None:
+        if self._player is not None:
+            self._player.stop()
+        super().closeEvent(event)
 
     def _download(self) -> None:
         try:

@@ -1,7 +1,7 @@
 """Страница мини-игр: выбор игры плитками и отдельный экран для игры."""
 from __future__ import annotations
 
-from PySide6.QtCore import QRectF, Qt, Signal
+from PySide6.QtCore import QEvent, QRectF, Qt, Signal
 from PySide6.QtGui import QColor, QFont, QLinearGradient, QPainter, QPen
 from PySide6.QtWidgets import (
     QGridLayout,
@@ -133,6 +133,22 @@ class GameView(QWidget):
         footer.addWidget(self.pause_button)
         footer.addStretch(1)
         layout.addLayout(footer)
+        self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
+        self.game.installEventFilter(self)
+
+    def keyPressEvent(self, event) -> None:
+        """Запасной путь: клавиши ловим прямо на экране игры."""
+        if isinstance(self.game, Snake) and self.game.running:
+            self.game.keyPressEvent(event)
+            return
+        super().keyPressEvent(event)
+
+    def eventFilter(self, watched, event) -> bool:
+        if (event.type() == QEvent.Type.KeyPress and self.game.running
+                and isinstance(self.game, Snake)):
+            self.game.keyPressEvent(event)
+            return True
+        return super().eventFilter(watched, event)
 
     def open(self) -> None:
         self.game.start()
