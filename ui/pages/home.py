@@ -9,7 +9,6 @@ from PySide6.QtGui import QColor, QFont, QFontMetrics, QPainter
 from PySide6.QtWidgets import QHBoxLayout, QLabel, QVBoxLayout, QWidget
 
 from .. import sounds, theme
-from ..minigames import GameTile, Minesweeper, Snake
 from ..animations import MOTION
 from ..widgets import (
     AccentButton,
@@ -476,14 +475,6 @@ class HomePage(Page):
         self.add_layout(row)
 
         # мини-игры для заполнения места на главной
-        games_row = QHBoxLayout()
-        games_row.setSpacing(12)
-        self.mines_tile = GameTile("Сапёр 9×9", Minesweeper(self), self)
-        self.snake_tile = GameTile("Змейка", Snake(self), self)
-        games_row.addWidget(self.mines_tile, 1)
-        games_row.addWidget(self.snake_tile, 1)
-        self.add_layout(games_row)
-
         # кнопка запуска игры в правом нижнем углу страницы
         bottom = QHBoxLayout()
         bottom.addStretch(1)

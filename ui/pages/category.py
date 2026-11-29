@@ -200,10 +200,10 @@ class CategoryPage(Page):
         self.grid.setSpacing(10)
         self.add(self.grid_host, animate=False)
 
-        self.more = GhostButton("Показать ещё", self, height=36)
+        self.more = GhostButton("Показать ещё", toolbar, height=38)
         self.more.clicked.connect(self._show_more)
         self.more.hide()
-        self.add(self.more, animate=False)
+        row.addWidget(self.more)
 
         # бесконечный скролл: карточки добавляются при прокрутке к низу
         self.scroll.verticalScrollBar().valueChanged.connect(self._on_scrolled)

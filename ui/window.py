@@ -347,6 +347,7 @@ NAV_ITEMS = [
     ("sounds", "Звуки", "play"),
     ("other", "Прочие", "image"),
     ("backups", "Резервные копии", "clock"),
+    ("games", "Мини-игры", "play"),
     ("logs", "Журнал", "clock"),
     ("settings", "Настройки", "gear"),
     ("about", "О программе", "info"),
@@ -619,6 +620,7 @@ class MainWindow(QMainWindow):
         from .pages.category import CategoryPage
         from .pages.home import HomePage
         from .pages.maps import MapsPage
+        from .pages.games import GamesPage
         from .pages.logs import LogsPage
         from .pages.settings import SettingsPage
 
@@ -654,6 +656,7 @@ class MainWindow(QMainWindow):
             icon="spark")
         self._page_factories["backups"] = lambda: BackupsPage(self.controller, self)
         self._page_factories["logs"] = lambda: LogsPage(self.controller, self)
+        self._page_factories["games"] = lambda: GamesPage(self.controller, self)
         self._page_factories["settings"] = lambda: SettingsPage(self.controller, self)
         self._page_factories["about"] = lambda: AboutPage(self.controller, self)
 
