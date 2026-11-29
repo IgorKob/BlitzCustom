@@ -117,6 +117,7 @@ class Minesweeper(MiniGame):
         super().__init__(parent)
         self.setCursor(Qt.CursorShape.PointingHandCursor)
         self.history: list[tuple[bool, str]] = []
+        self.reveal_all = False
         self.time_left = self.TIME_LIMIT
         self._timer = QTimer(self)
         self._timer.setInterval(1000)
@@ -307,7 +308,7 @@ class Minesweeper(MiniGame):
                     painter.setFont(QFont(theme.resolve_font_family(),
                                           max(9, int(step * 0.44))))
                     painter.drawText(cell, int(Qt.AlignmentFlag.AlignCenter), "⚑")
-                if self.lost and self.field[row][col] == -1:
+                if (self.lost or self.reveal_all) and self.field[row][col] == -1:
                     painter.setPen(Qt.PenStyle.NoPen)
                     painter.setBrush(QColor(239, 68, 68, 60))
                     painter.drawRoundedRect(cell, 5, 5)
@@ -357,6 +358,7 @@ class Snake(MiniGame):
         self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
         self.walls = False
         self.obstacles_on = False
+        self.obstacle_density = 3
         self.speed = 1.0
         self.score = 0
         self.obstacles: set[tuple[int, int]] = set()
@@ -384,18 +386,28 @@ class Snake(MiniGame):
         self._timer.setInterval(interval)
 
     def _spawn_obstacles(self) -> None:
-        """Ставит от одной до четырёх групп препятствий по 1–4 клетки."""
-        for _group in range(random.randint(1, 4)):
-            size = random.randint(1, 4)
-            row = random.randint(1, self.SIZE - 2)
-            col = random.randint(1, self.SIZE - 2)
-            for _cell in range(size):
-                if (row, col) not in self.body:
-                    self.obstacles.add((row, col))
-                if random.random() < 0.6:
-                    col = min(self.SIZE - 1, col + 1)
-                else:
-                    row = min(self.SIZE - 1, row + 1)
+        """Ставит препятствия по плотности: от 0 до ~20% поля.
+
+        Даже на максимуме остаётся достаточно свободных клеток, чтобы играть.
+        """
+        area = self.SIZE * self.SIZE
+        density = max(0, min(10, int(self.obstacle_density)))
+        if density <= 0:
+            return
+        target = int(area * 0.02 * density)
+        target = min(target, int(area * 0.20))
+        attempts = 0
+        while len(self.obstacles) < target and attempts < target * 12:
+            attempts += 1
+            row = random.randint(0, self.SIZE - 1)
+            col = random.randint(0, self.SIZE - 1)
+            if (row, col) in self.body or (row, col) in self.obstacles:
+                continue
+            # не застраиваем стартовую зону рядом с головой
+            head = self.body[0]
+            if abs(row - head[0]) + abs(col - head[1]) < 3:
+                continue
+            self.obstacles.add((row, col))
 
     def _new_food(self) -> tuple[int, int]:
         free = [(r, c) for r in range(self.SIZE) for c in range(self.SIZE)
@@ -509,13 +521,22 @@ class Snake(MiniGame):
             fade = 1.0 - index / (total * 1.6)
             cell = QRectF(rect.x() + col * step + 1.5, rect.y() + row * step + 1.5,
                           step - 3, step - 3)
-            painter.setBrush(QColor(
+            body_color = QColor(
                 int(45 + 30 * (1 - fade)), int(212 - 60 * (1 - fade)),
-                int(191 - 40 * (1 - fade)), int(120 + 105 * fade)))
-            painter.drawRoundedRect(cell, min(9.0, step * 0.32), min(9.0, step * 0.32))
+                int(191 - 40 * (1 - fade)), int(120 + 105 * fade))
+            painter.setBrush(body_color)
+            painter.setPen(QPen(QColor(10, 40, 40, 90), 1.0))
+            radius = min(10.0, step * 0.34)
+            painter.drawRoundedRect(cell.adjusted(0.5, 0.5, -0.5, -0.5), radius, radius)
+            painter.setPen(Qt.PenStyle.NoPen)
             if index == 0:
-                painter.setBrush(QColor(12, 8, 28, 230))
-                eye = step * 0.12
+                painter.setBrush(QColor(255, 255, 255, 55))
+                painter.drawRoundedRect(cell.adjusted(step * 0.18, step * 0.14,
+                                                      -step * 0.34, -step * 0.46),
+                                        radius * 0.5, radius * 0.5)
+            if index == 0:
+                painter.setBrush(QColor(12, 8, 28, 235))
+                eye = step * 0.14
                 painter.drawEllipse(QPointF(cell.center().x() - step * 0.16,
                                             cell.center().y() - step * 0.10), eye, eye)
                 painter.drawEllipse(QPointF(cell.center().x() + step * 0.16,

@@ -1,14 +1,15 @@
-"""Страница мини-игр: выбор игры плитками и отдельный экран для игры."""
+"""Страница мини-игр: выбор плитками и отдельный экран с игрой слева."""
 from __future__ import annotations
 
 from PySide6.QtCore import QEvent, QRectF, Qt, Signal
-from PySide6.QtGui import QColor, QFont, QLinearGradient, QPainter, QPen
+from PySide6.QtGui import QColor, QFont, QKeySequence, QLinearGradient, QPainter, QPen, QPixmap, QShortcut
 from PySide6.QtWidgets import (
+    QCheckBox,
     QGridLayout,
     QHBoxLayout,
     QLabel,
-    QPushButton,
     QSizePolicy,
+    QSlider,
     QStackedWidget,
     QVBoxLayout,
     QWidget,
@@ -16,12 +17,12 @@ from PySide6.QtWidgets import (
 
 from .. import theme
 from ..minigames import Minesweeper, Snake
-from ..widgets import GhostButton, draw_icon
+from ..widgets import GhostButton, draw_icon, rounded_path
 from .base import Page
 
 
 class GameChooserTile(QWidget):
-    """Квадратная плитка выбора игры с нарисованной обложкой."""
+    """Большая квадратная плитка выбора игры со стеклянной рамкой."""
 
     clicked = Signal(str)
 
@@ -29,23 +30,21 @@ class GameChooserTile(QWidget):
                  parent=None, cover: str = ""):
         super().__init__(parent)
         self.key = key
-        self._cover = None
-        if cover:
-            from utils import assets_dir
-            path = assets_dir() / "games" / cover
-            if path.is_file():
-                from PySide6.QtGui import QPixmap
-                pixmap = QPixmap(str(path))
-                if not pixmap.isNull():
-                    self._cover = pixmap
         self.title = title
         self.subtitle = subtitle
         self.accent = accent
         self._hover = 0.0
+        self._cover: QPixmap | None = None
+        if cover:
+            from utils import assets_dir
+            path = assets_dir() / "games" / cover
+            if path.is_file():
+                pixmap = QPixmap(str(path))
+                if not pixmap.isNull():
+                    self._cover = pixmap
         self.setCursor(Qt.CursorShape.PointingHandCursor)
-        self.setMinimumSize(220, 220)
-        self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
-        self.setAttribute(Qt.WidgetAttribute.WA_Hover, True)
+        self.setFixedSize(340, 340)
+        self.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Preferred)
 
     def enterEvent(self, event) -> None:
         self._hover = 1.0
@@ -66,73 +65,153 @@ class GameChooserTile(QWidget):
     def paintEvent(self, event) -> None:
         painter = QPainter(self)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
-        side = min(self.width(), self.height())
         rect = QRectF(self.rect()).adjusted(2, 2, -2, -2)
+        path = rounded_path(rect, 20)
 
-        from ..widgets import rounded_path
-        path = rounded_path(rect, 18)
-        painter.fillPath(path, QColor(14, 9, 32, 200))
+        # стеклянная подложка
+        painter.fillPath(path, QColor(14, 9, 32, 205))
 
-        # обложка: градиент + крупный символ игры
-        art = QRectF(rect.x() + 14, rect.y() + 14, rect.width() - 28,
-                     rect.height() * 0.58)
-        art_path = rounded_path(art, 14)
+        # обложка на всю плитку с мягким затемнением снизу
         painter.save()
-        painter.setClipPath(art_path)
+        painter.setClipPath(path)
         if self._cover is not None:
-            scaled = self._cover.scaled(art.size().toSize(),
+            scaled = self._cover.scaled(rect.size().toSize(),
                                         Qt.AspectRatioMode.KeepAspectRatioByExpanding,
                                         Qt.TransformationMode.SmoothTransformation)
-            painter.drawPixmap(int(art.center().x() - scaled.width() / 2),
-                               int(art.center().y() - scaled.height() / 2), scaled)
-        gradient = QLinearGradient(art.topLeft(), art.bottomRight())
-        gradient.setColorAt(0.0, QColor(self.accent.red(), self.accent.green(),
-                                        self.accent.blue(), 120))
-        gradient.setColorAt(1.0, QColor(14, 8, 30, 215))
-        painter.fillPath(art_path, gradient)
+            painter.drawPixmap(int(rect.center().x() - scaled.width() / 2),
+                               int(rect.center().y() - scaled.height() / 2), scaled)
+        shade = QLinearGradient(rect.topLeft(), rect.bottomLeft())
+        shade.setColorAt(0.0, QColor(10, 6, 24, 40))
+        shade.setColorAt(0.55, QColor(10, 6, 24, 130))
+        shade.setColorAt(1.0, QColor(10, 6, 24, 225))
+        painter.fillRect(rect, shade)
         painter.restore()
 
-        centre = art.center()
-        icon_size = QRectF(centre.x() - 28, centre.y() - 28, 56, 56)
-        draw_icon(painter, "grid" if self.key == "mines" else "play", icon_size,
-                  QColor(255, 255, 255, 220), 2.4)
-
-        painter.setPen(QColor(0, 0, 0, 0))
-        painter.setBrush(Qt.BrushStyle.NoBrush)
-        painter.setPen(QPen(QColor(255, 255, 255, int(40 + 80 * self._hover)), 1.2))
+        # преломление по кромке: светлая линия сверху, цветная по бокам
+        edge = QLinearGradient(rect.topLeft(), rect.topRight())
+        edge.setColorAt(0.0, QColor(255, 255, 255, 0))
+        edge.setColorAt(0.5, QColor(255, 255, 255, int(120 + 70 * self._hover)))
+        edge.setColorAt(1.0, QColor(255, 255, 255, 0))
+        painter.setPen(QPen(edge, 1.4))
+        painter.drawLine(rect.topLeft() + QRectF(0, 1, 0, 0).topLeft(),
+                         rect.topRight())
+        frame = QLinearGradient(rect.topLeft(), rect.bottomRight())
+        frame.setColorAt(0.0, QColor(self.accent.red(), self.accent.green(),
+                                     self.accent.blue(), int(120 + 80 * self._hover)))
+        frame.setColorAt(1.0, QColor(148, 120, 255, int(50 + 60 * self._hover)))
+        painter.setPen(QPen(frame, 1.4))
         painter.drawPath(path)
 
-        painter.setPen(QColor(237, 233, 254))
-        painter.setFont(theme.font(12, QFont.Weight.DemiBold))
-        painter.drawText(QRectF(rect.x() + 16, art.bottom() + 8, rect.width() - 32, 24),
+        painter.setPen(QColor(242, 238, 255))
+        painter.setFont(theme.font(13, QFont.Weight.DemiBold))
+        painter.drawText(QRectF(rect.x() + 18, rect.bottom() - 62, rect.width() - 36, 28),
                          int(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter),
                          self.title)
-        painter.setPen(QColor(169, 163, 201))
-        painter.setFont(theme.font(8))
-        painter.drawText(QRectF(rect.x() + 16, art.bottom() + 32, rect.width() - 32, 20),
+        painter.setPen(QColor(206, 198, 235))
+        painter.setFont(theme.font(9))
+        painter.drawText(QRectF(rect.x() + 18, rect.bottom() - 34, rect.width() - 36, 22),
                          int(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter),
                          self.subtitle)
         painter.end()
 
 
-class GameView(QWidget):
-    """Экран одной игры: назад, поле, заново и пауза."""
+class ControlPanel(QWidget):
+    """Панель управления игрой справа от поля."""
+
+    def __init__(self, game, parent=None):
+        super().__init__(parent)
+        self.game = game
+        self.setFixedWidth(280)
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(14, 4, 4, 4)
+        layout.setSpacing(10)
+
+        self.walls = None
+        self.obstacles = None
+        self.density = None
+        self.speed = None
+        self.density_label = None
+        self.speed_label = None
+
+        if isinstance(game, Snake):
+            self.walls = QCheckBox("Стены (со смертью об край)", self)
+            self.walls.toggled.connect(self._toggle_walls)
+            layout.addWidget(self.walls)
+
+            self.obstacles = QCheckBox("Препятствия", self)
+            self.obstacles.toggled.connect(self._toggle_obstacles)
+            layout.addWidget(self.obstacles)
+
+            self.density_label = QLabel("Плотность: 3", self)
+            layout.addWidget(self.density_label)
+            self.density = QSlider(Qt.Orientation.Horizontal, self)
+            self.density.setRange(0, 10)
+            self.density.setValue(3)
+            self.density.valueChanged.connect(self._change_density)
+            layout.addWidget(self.density)
+
+            self.speed_label = QLabel("Скорость: 1.0×", self)
+            layout.addWidget(self.speed_label)
+            self.speed = QSlider(Qt.Orientation.Horizontal, self)
+            self.speed.setRange(1, 50)
+            self.speed.setValue(10)
+            self.speed.valueChanged.connect(self._change_speed)
+            layout.addWidget(self.speed)
+
+            hint = QLabel("WASD или стрелки — поворот", self)
+        else:
+            hint = QLabel("Левый клик открывает клетку,\nправый ставит флажок", self)
+            self.walls = QCheckBox("Показывать мины сразу", self)
+            self.walls.toggled.connect(self._toggle_reveal)
+            layout.addWidget(self.walls)
+
+        hint.setWordWrap(True)
+        hint.setStyleSheet(f"color: {theme.C_TEXT_MUTED};")
+        layout.addWidget(hint)
+        layout.addStretch(1)
+
+    # ------------------------------------------------------------ события
+    def _toggle_walls(self, checked: bool) -> None:
+        self.game.walls = bool(checked)
+
+    def _toggle_obstacles(self, checked: bool) -> None:
+        self.game.obstacles_on = bool(checked)
+        if self.game.running:
+            self.game.restart()
+
+    def _change_density(self, value: int) -> None:
+        self.game.obstacle_density = int(value)
+        self.density_label.setText(f"Плотность: {value}")
+
+    def _change_speed(self, value: int) -> None:
+        speed = value / 10
+        self.game.set_speed(speed)
+        if self.speed_label is not None:
+            self.speed_label.setText(f"Скорость: {speed:.1f}×")
+
+    def _toggle_reveal(self, checked: bool) -> None:
+        self.game.reveal_all = bool(checked)
+        self.game.update()
+
+
+class GameScreen(QWidget):
+    """Экран игры: поле слева, управление справа, кнопки под полем."""
 
     back = Signal()
 
     def __init__(self, title: str, game, parent=None):
         super().__init__(parent)
         self.game = game
+        self._shortcuts: list[QShortcut] = []
+
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(10)
 
         header = QHBoxLayout()
-        header.setSpacing(10)
         self.back_button = GhostButton("Назад", self, icon="back", height=36)
         self.back_button.clicked.connect(self._on_back)
         header.addWidget(self.back_button)
-
         caption = QLabel(title, self)
         caption.setFont(theme.font(11, QFont.Weight.DemiBold))
         caption.setStyleSheet(f"color: {theme.C_TEXT};")
@@ -140,7 +219,14 @@ class GameView(QWidget):
         header.addStretch(1)
         layout.addLayout(header)
 
-        layout.addWidget(game, 1)
+        body = QHBoxLayout()
+        body.setSpacing(14)
+        game.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
+        body.addWidget(game, 1)
+        self.panel = ControlPanel(game, self)
+        body.addWidget(self.panel, 0)
+        body.setAlignment(self.panel, Qt.AlignmentFlag.AlignTop)
+        layout.addLayout(body, 1)
 
         footer = QHBoxLayout()
         footer.addStretch(1)
@@ -152,11 +238,28 @@ class GameView(QWidget):
         footer.addWidget(self.pause_button)
         footer.addStretch(1)
         layout.addLayout(footer)
+
         self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
-        self.game.installEventFilter(self)
+        game.installEventFilter(self)
+        if isinstance(game, Snake):
+            self._install_shortcuts()
+
+    def _install_shortcuts(self) -> None:
+        bindings = {
+            "W": (-1, 0), "A": (0, -1), "S": (1, 0), "D": (0, 1),
+            "Up": (-1, 0), "Left": (0, -1), "Down": (1, 0), "Right": (0, 1),
+        }
+        for key, move in bindings.items():
+            shortcut = QShortcut(QKeySequence(key), self)
+            shortcut.setContext(Qt.ShortcutContext.ApplicationShortcut)
+            shortcut.activated.connect(lambda mv=move: self._send(mv))
+            self._shortcuts.append(shortcut)
+
+    def _send(self, move) -> None:
+        if self.game.running and isinstance(self.game, Snake):
+            self.game.move(move)
 
     def keyPressEvent(self, event) -> None:
-        """Запасной путь: клавиши ловим прямо на экране игры."""
         if isinstance(self.game, Snake) and self.game.running:
             self.game.keyPressEvent(event)
             return
@@ -169,6 +272,7 @@ class GameView(QWidget):
             return True
         return super().eventFilter(watched, event)
 
+    # ------------------------------------------------------------ действия
     def open(self) -> None:
         self.game.start()
         self.pause_button.setText("Пауза")
@@ -207,29 +311,30 @@ class GamesPage(Page):
 
         self.stack = QStackedWidget(self)
         self.stack.setStyleSheet("background: transparent;")
-        self.add(self.stack)
+        self.stack.setSizePolicy(QSizePolicy.Policy.Expanding,
+                                 QSizePolicy.Policy.Expanding)
+        self.add(self.stack, animate=False)
+        self.body.setStretchFactor(self.stack, 1)
 
         chooser = QWidget()
         chooser.setStyleSheet("background: transparent;")
         grid = QGridLayout(chooser)
-        grid.setContentsMargins(0, 0, 0, 0)
-        grid.setSpacing(16)
+        grid.setContentsMargins(0, 10, 0, 0)
+        grid.setSpacing(22)
+        grid.setAlignment(Qt.AlignmentFlag.AlignHCenter | Qt.AlignmentFlag.AlignTop)
 
         self.mines_tile = GameChooserTile(
             "mines", "Сапёр 9×9", "10 мин · таймер 59 секунд",
             QColor(168, 85, 247), chooser, cover="mines.webp")
         self.snake_tile = GameChooserTile(
-            "snake", "Змейка", "Счёт · стены · скорость",
+            "snake", "Змейка", "Счёт · стены · препятствия · скорость",
             QColor(45, 212, 191), chooser, cover="snake.webp")
         grid.addWidget(self.mines_tile, 0, 0)
         grid.addWidget(self.snake_tile, 0, 1)
-        grid.setColumnStretch(0, 1)
-        grid.setColumnStretch(1, 1)
-        grid.setRowStretch(1, 1)
         self.stack.addWidget(chooser)
 
-        self.mines_view = GameView("Сапёр 9×9", Minesweeper(self), self)
-        self.snake_view = GameView("Змейка", Snake(self), self)
+        self.mines_view = GameScreen("Сапёр 9×9", Minesweeper(self), self)
+        self.snake_view = GameScreen("Змейка", Snake(self), self)
         for view in (self.mines_view, self.snake_view):
             view.back.connect(self._show_chooser)
             self.stack.addWidget(view)
@@ -237,21 +342,20 @@ class GamesPage(Page):
         self.mines_tile.clicked.connect(lambda _k: self._open_view(self.mines_view))
         self.snake_tile.clicked.connect(lambda _k: self._open_view(self.snake_view))
 
-    def _open_view(self, view: GameView) -> None:
-        # одновременно работает только одна игра
+    def _open_view(self, view: GameScreen) -> None:
         for other in (self.mines_view, self.snake_view):
             if other is not view:
                 other.close_game()
         self.stack.setCurrentWidget(view)
         view.open()
-        try:
-            from ..sounds import play as _play_sound
-            _play_sound("pick")
-        except Exception:
-            pass
 
     def _show_chooser(self) -> None:
         self.stack.setCurrentIndex(0)
+
+    def resizeEvent(self, event) -> None:
+        super().resizeEvent(event)
+        # поле игры должно занимать почти всю высоту вкладки
+        self.stack.setMinimumHeight(max(420, self.height() - 96))
 
     def on_show(self) -> None:
         super().on_show()

@@ -204,7 +204,6 @@ class CategoryPage(Page):
         self.more = GhostButton("Показать ещё", toolbar, height=38)
         self.more.clicked.connect(self._show_more)
         self.more.hide()
-        row.addWidget(self.more)
 
         # бесконечный скролл: карточки добавляются при прокрутке к низу
         self.scroll.verticalScrollBar().valueChanged.connect(self._on_scrolled)
@@ -315,7 +314,7 @@ class CategoryPage(Page):
         """Показывает кнопку догрузки, если есть что показывать."""
         total = len(getattr(self, "_entries", []))
         left = max(0, total - len(self._cards))
-        visible = left > 0
+        visible = False
         self.more.setVisible(visible)
         if visible:
             self.more.setText(f"Показать ещё ({left})")

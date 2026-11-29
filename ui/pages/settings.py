@@ -159,14 +159,6 @@ class SettingsPage(Page):
         # --- отображение ---
         display = _Section(self, "Отображение списков",
                            "Как показывать карточки ресурсов")
-        self.list_mode_box = QComboBox(self)
-        self.list_mode_box.setFixedHeight(36)
-        self.list_mode_box.setMaximumWidth(380)
-        self.list_mode_box.addItem("Бесконечный скролл", "infinite")
-        self.list_mode_box.addItem("Порциями с кнопкой «Показать ещё»", "paged")
-        self.list_mode_box.currentIndexChanged.connect(self._mark_dirty)
-        display.row("Режим списка", self.list_mode_box)
-
         self.tile_slider = QSlider(Qt.Orientation.Horizontal, self)
         self.tile_slider.setRange(80, 150)
         self.tile_slider.setValue(100)
@@ -336,11 +328,6 @@ class SettingsPage(Page):
                 exe_path = ""
         self.exe_edit.setText(exe_path)
         self.auto_play_check.setChecked(bool(settings.get("auto_play", False)))
-        mode = str(settings.get("list_mode", "infinite"))
-        for index in range(self.list_mode_box.count()):
-            if self.list_mode_box.itemData(index) == mode:
-                self.list_mode_box.setCurrentIndex(index)
-                break
         try:
             self.tile_slider.setValue(int(float(settings.get("tile_size", 1.0)) * 100))
         except (TypeError, ValueError):
@@ -418,8 +405,7 @@ class SettingsPage(Page):
         self.window.show_toast("Настройки применены", "ok")
 
     def _save_display(self) -> None:
-        mode = self.list_mode_box.currentData() or "infinite"
-        self.controller.settings.set("list_mode", mode)
+        self.controller.settings.set("list_mode", "infinite")
         self.controller.settings.set("tile_size", self.tile_slider.value() / 100)
         self.controller.settings.save()
         self.tile_hint.setText(f"{self.tile_slider.value()} %")
