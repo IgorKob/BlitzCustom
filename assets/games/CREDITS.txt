@@ -1,0 +1,9 @@
+﻿Обложки мини-игр (assets/games/*.webp) — изображения без авторских прав:
+
+- mines.webp — «Number Munchers» screen, Public Domain Mark (Flickr, PDM 1.0),
+  https://live.staticflickr.com/1809/42444484635_c659fcbbd7.jpg
+- snake.webp — «This Old Phone», CC0 1.0 (Flickr),
+  https://live.staticflickr.com/17/21670108_40fb98c45f_m.jpg
+
+Изображения обрезаны до квадрата и переведены в WebP для интерфейса.
+CC0 и PDM не требуют указания автора; список приведён для прозрачности.

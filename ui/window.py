@@ -909,6 +909,11 @@ class MainWindow(QMainWindow):
         if current is page:
             return
         self.sidebar.set_active(key)
+        try:
+            from .sounds import play as _play_sound
+            _play_sound("nav")
+        except Exception:
+            pass
         # Переключение без эффекта прозрачности на всю страницу: большой
         # offscreen-буфер заметно тормозил отрисовку.
         self.stack.setCurrentWidget(page)

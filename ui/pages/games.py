@@ -25,9 +25,19 @@ class GameChooserTile(QWidget):
 
     clicked = Signal(str)
 
-    def __init__(self, key: str, title: str, subtitle: str, accent: QColor, parent=None):
+    def __init__(self, key: str, title: str, subtitle: str, accent: QColor,
+                 parent=None, cover: str = ""):
         super().__init__(parent)
         self.key = key
+        self._cover = None
+        if cover:
+            from utils import assets_dir
+            path = assets_dir() / "games" / cover
+            if path.is_file():
+                from PySide6.QtGui import QPixmap
+                pixmap = QPixmap(str(path))
+                if not pixmap.isNull():
+                    self._cover = pixmap
         self.title = title
         self.subtitle = subtitle
         self.accent = accent
@@ -67,11 +77,20 @@ class GameChooserTile(QWidget):
         art = QRectF(rect.x() + 14, rect.y() + 14, rect.width() - 28,
                      rect.height() * 0.58)
         art_path = rounded_path(art, 14)
+        painter.save()
+        painter.setClipPath(art_path)
+        if self._cover is not None:
+            scaled = self._cover.scaled(art.size().toSize(),
+                                        Qt.AspectRatioMode.KeepAspectRatioByExpanding,
+                                        Qt.TransformationMode.SmoothTransformation)
+            painter.drawPixmap(int(art.center().x() - scaled.width() / 2),
+                               int(art.center().y() - scaled.height() / 2), scaled)
         gradient = QLinearGradient(art.topLeft(), art.bottomRight())
         gradient.setColorAt(0.0, QColor(self.accent.red(), self.accent.green(),
-                                        self.accent.blue(), 190))
-        gradient.setColorAt(1.0, QColor(24, 14, 52, 230))
+                                        self.accent.blue(), 120))
+        gradient.setColorAt(1.0, QColor(14, 8, 30, 215))
         painter.fillPath(art_path, gradient)
+        painter.restore()
 
         centre = art.center()
         icon_size = QRectF(centre.x() - 28, centre.y() - 28, 56, 56)
@@ -198,10 +217,10 @@ class GamesPage(Page):
 
         self.mines_tile = GameChooserTile(
             "mines", "Сапёр 9×9", "10 мин · таймер 59 секунд",
-            QColor(168, 85, 247), chooser)
+            QColor(168, 85, 247), chooser, cover="mines.webp")
         self.snake_tile = GameChooserTile(
             "snake", "Змейка", "Счёт · стены · скорость",
-            QColor(45, 212, 191), chooser)
+            QColor(45, 212, 191), chooser, cover="snake.webp")
         grid.addWidget(self.mines_tile, 0, 0)
         grid.addWidget(self.snake_tile, 0, 1)
         grid.setColumnStretch(0, 1)
@@ -225,6 +244,11 @@ class GamesPage(Page):
                 other.close_game()
         self.stack.setCurrentWidget(view)
         view.open()
+        try:
+            from ..sounds import play as _play_sound
+            _play_sound("pick")
+        except Exception:
+            pass
 
     def _show_chooser(self) -> None:
         self.stack.setCurrentIndex(0)
