@@ -231,6 +231,16 @@ class CategoryPage(Page):
                 QTimer.singleShot(80, lambda: self._on_scrolled(
                     self.scroll.verticalScrollBar().value()))
 
+    def resizeEvent(self, event) -> None:
+        super().resizeEvent(event)
+        if not getattr(self, "_resize_timer", None):
+            self._resize_timer = QTimer(self)
+            self._resize_timer.setSingleShot(True)
+            self._resize_timer.setInterval(180)
+            self._resize_timer.timeout.connect(
+                lambda: self._rebuild() if getattr(self, "_entries", None) else None)
+        self._resize_timer.start()
+
     def _apply_scroll_mode(self) -> None:
         self.scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         # вертикальная полоса всегда на месте — сетка не «прыгает»
@@ -296,9 +306,13 @@ class CategoryPage(Page):
         except (TypeError, ValueError):
             scale = 1.0
         scale = max(0.5, min(2.0, scale))
-        card_width = int(220 * scale) + 10
-        available = max(self.width() - 48, 400)
-        return max(2, min(24, available // max(90, card_width)))
+        step = max(150, int(220 * scale)) + 10
+        viewport = self.scroll.viewport().width() if hasattr(self, "scroll") else self.width()
+        available = max(200, viewport - 28)
+        columns = max(2, available // step)
+        while columns > 2 and columns * step > available:
+            columns -= 1
+        return columns
 
     def _rebuild(self) -> None:
         while self.grid.count():
@@ -325,12 +339,6 @@ class CategoryPage(Page):
             self.grid.addWidget(card, index // columns, index % columns)
             self._cards.append(card)
         self.grid.setAlignment(Qt.AlignmentFlag.AlignHCenter | Qt.AlignmentFlag.AlignTop)
-        try:
-            scale = float(self.controller.settings.get("tile_size", 1.0))
-        except (TypeError, ValueError):
-            scale = 1.0
-        card_width = int(220 * max(0.5, min(2.0, scale)))
-        content_width = columns * (card_width + 10)
         self.grid_host.setMinimumWidth(0)
         self.grid_host.setMaximumWidth(16777215)
         self._visible_total = len(visible)
