@@ -173,10 +173,6 @@ class SettingsPage(Page):
         self.h_scroll_check.stateChanged.connect(self._mark_dirty)
         display.row("Прокрутка", self.h_scroll_check)
 
-        self.check_updates_button = GhostButton("Проверить обновления", self,
-                                                icon="refresh", height=36)
-        self.check_updates_button.clicked.connect(self._check_updates_now)
-        display.row("Обновления", self.check_updates_button)
         self.add(display)
 
         # --- обработка ---

@@ -203,9 +203,6 @@ class CategoryPage(Page):
         self.grid.setSpacing(10)
         self.add(self.grid_host, animate=False)
 
-        self.more = GhostButton("Показать ещё", toolbar, height=38)
-        self.more.clicked.connect(self._show_more)
-        self.more.hide()
 
         # бесконечный скролл: карточки добавляются при прокрутке к низу
         self.scroll.verticalScrollBar().valueChanged.connect(self._on_scrolled)
@@ -253,7 +250,7 @@ class CategoryPage(Page):
             return
         start = len(self._cards)
         if start >= len(self._entries):
-            self.more.setVisible(False)
+    
             return
         self._loading = True
         self._pending = min(len(self._entries), start + PAGE_SIZE)
@@ -274,7 +271,6 @@ class CategoryPage(Page):
                 QTimer.singleShot(16, add_batch)
             else:
                 self._loading = False
-                self.more.setVisible(len(self._cards) < len(self._entries))
 
         add_batch()
 
@@ -347,18 +343,13 @@ class CategoryPage(Page):
             self.grid_host.setMaximumWidth(16777215)
         self._visible_total = len(visible)
         self._update_notice(len(visible))
-        self.more.setVisible(False)
         self._schedule_thumbs()
         self.grid_host.update()
 
     def _update_more_button(self) -> None:
         """Показывает кнопку догрузки, если есть что показывать."""
-        total = len(getattr(self, "_entries", []))
-        left = max(0, total - len(self._cards))
-        visible = False
-        self.more.setVisible(visible)
-        if visible:
-            self.more.setText(f"Показать ещё ({left})")
+        return
+
 
     def _schedule_thumbs(self) -> None:
         """Подгружает миниатюры по одной пачкой таймеров — меньше нагрузки."""

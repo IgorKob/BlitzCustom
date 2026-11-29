@@ -352,19 +352,19 @@ class Hero(QWidget):
 # --------------------------------------------------------------------------
 NAV_ITEMS = [
     ("home", "Главная", "home"),
-    ("games", "Мини-игры", "play"),
+    ("games", "Мини-игры", "gamepad"),
     ("maps", "Карты", "map"),
     ("garage", "Ангар", "garage"),
     ("elements", "Элементы UI", "grid"),
     ("profile", "Фоны профиля", "spark"),
     ("flags", "Флаги", "shield"),
-    ("camos", "Камуфляжи", "grid"),
-    ("sounds", "Звуки", "play"),
+    ("camos", "Камуфляжи", "hex"),
+    ("sounds", "Звуки", "note"),
     ("other", "Прочие", "image"),
     ("backups", "Резервные копии", "clock"),
     ("logs", "Журнал", "clock"),
     ("settings", "Настройки", "gear"),
-    ("updates", "Обновления", "refresh"),
+    ("updates", "Обновления", "download"),
     ("about", "О программе", "info"),
 ]
 

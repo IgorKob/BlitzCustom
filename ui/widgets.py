@@ -143,12 +143,17 @@ def _icon_pixmap(kind: str, size, color: QColor, stroke: float) -> QPixmap | Non
         return cached
     if len(_ICON_CACHE) > 220:
         _ICON_CACHE.clear()
-    pixmap = QPixmap(int(size.width()) or 1, int(size.height()) or 1)
+    # рисуем в увеличенном масштабе и уменьшаем при выводе — так чётче
+    scale = 2.5
+    pixmap = QPixmap(max(1, int(size.width() * scale)),
+                     max(1, int(size.height() * scale)))
+    pixmap.setDevicePixelRatio(scale)
     pixmap.fill(Qt.GlobalColor.transparent)
     painter = QPainter(pixmap)
     painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
-    _draw_icon_paths(painter, kind, QRectF(0, 0, size.width(), size.height()),
-                     color, stroke)
+    _draw_icon_paths(painter, kind,
+                     QRectF(0, 0, size.width() * scale, size.height() * scale),
+                     color, stroke * scale)
     painter.end()
     _ICON_CACHE[key] = pixmap
     return pixmap
@@ -159,7 +164,7 @@ def draw_icon(painter: QPainter, kind: str, rect: QRectF, color: QColor,
     """Рисует иконку из кэша: без повторной векторной отрисовки."""
     pixmap = _icon_pixmap(kind, rect.size(), color, width)
     if pixmap is not None:
-        painter.drawPixmap(rect.topLeft(), pixmap)
+        painter.drawPixmap(int(rect.x()), int(rect.y()), pixmap)
 
 
 def _draw_icon_paths(painter: QPainter, kind: str, rect: QRectF, color: QColor,
@@ -315,6 +320,41 @@ def _draw_icon_paths(painter: QPainter, kind: str, rect: QRectF, color: QColor,
         path.lineTo(x + w * 0.86, y + h * 0.40)
         path.lineTo(x + w * 0.86, y + h * 0.74)
         path.lineTo(x + w * 0.14, y + h * 0.74)
+        path.closeSubpath()
+        painter.drawPath(path)
+    elif kind == "gamepad":
+        painter.drawRoundedRect(QRectF(x + w * 0.10, y + h * 0.30, w * 0.80, h * 0.42),
+                                6, 6)
+        painter.drawLine(QPointF(x + w * 0.30, cy), QPointF(x + w * 0.42, cy))
+        painter.drawLine(QPointF(x + w * 0.36, cy - h * 0.06),
+                         QPointF(x + w * 0.36, cy + h * 0.06))
+        painter.setBrush(color)
+        painter.drawEllipse(QPointF(x + w * 0.68, cy - h * 0.06), w * 0.035, w * 0.035)
+        painter.drawEllipse(QPointF(x + w * 0.76, cy + h * 0.04), w * 0.035, w * 0.035)
+        painter.setBrush(Qt.BrushStyle.NoBrush)
+    elif kind == "note":
+        painter.drawEllipse(QPointF(x + w * 0.32, y + h * 0.72), w * 0.14, h * 0.12)
+        painter.drawLine(QPointF(x + w * 0.45, y + h * 0.70),
+                         QPointF(x + w * 0.45, y + h * 0.26))
+        painter.drawLine(QPointF(x + w * 0.45, y + h * 0.26),
+                         QPointF(x + w * 0.74, y + h * 0.34))
+    elif kind == "download":
+        painter.drawLine(QPointF(cx, y + h * 0.20), QPointF(cx, y + h * 0.62))
+        path = QPainterPath()
+        path.moveTo(cx - w * 0.14, y + h * 0.48)
+        path.lineTo(cx, y + h * 0.66)
+        path.lineTo(cx + w * 0.14, y + h * 0.48)
+        painter.drawPath(path)
+        painter.drawLine(QPointF(x + w * 0.22, y + h * 0.80),
+                         QPointF(x + w * 0.78, y + h * 0.80))
+    elif kind == "hex":
+        path = QPainterPath()
+        points = [(cx, y + h * 0.14), (x + w * 0.82, y + h * 0.34),
+                  (x + w * 0.82, y + h * 0.68), (cx, y + h * 0.88),
+                  (x + w * 0.18, y + h * 0.68), (x + w * 0.18, y + h * 0.34)]
+        path.moveTo(*points[0])
+        for point in points[1:]:
+            path.lineTo(*point)
         path.closeSubpath()
         painter.drawPath(path)
     elif kind == "arrow_right":
