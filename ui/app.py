@@ -5,7 +5,7 @@ import sys
 
 
 def run() -> int:
-    from PySide6.QtCore import Qt
+    from PySide6.QtCore import Qt, QTimer
     from PySide6.QtGui import QPixmap
     from PySide6.QtWidgets import QApplication
 
@@ -41,37 +41,57 @@ def run() -> int:
     window = MainWindow(controller, APP_VERSION,
                         classic="--frameless" not in sys.argv)
 
-    # окно собирается невидимо, чтобы пользователь не видел «строительство»
-    window.setAttribute(Qt.WidgetAttribute.WA_DontShowOnScreen, True)
+    # Окно показываем сразу — его закрывает полноэкранная заставка.
+    # Так нативное окно гарантированно существует и не «теряется».
     window.showMaximized()
     app.processEvents()
     boot.set_progress(45, "Поиск игры")
 
     from .window import NAV_ITEMS
 
-    total = max(1, len(NAV_ITEMS))
-    for index, (key, _title, _icon) in enumerate(NAV_ITEMS):
-        page = window.pages.get(key)
+    # Сначала прогреваем только первые по важности страницы: полный прогрев
+    # всех занимает секунды, а запуск не должен ждать.
+    warm_order = ["home", "maps", "sounds", "settings"]
+    warm_order += [key for key, _t, _i in NAV_ITEMS if key not in warm_order]
+
+    def warm(page_key: str, switch: bool = True) -> bool:
+        page = window.pages.get(page_key)
         if page is None:
-            continue
+            return False
         try:
-            window.stack.setCurrentWidget(page)
+            if switch:
+                window.stack.setCurrentWidget(page)
             app.processEvents()
-            # прогреваем отрисовку: после запуска страницы открываются из кэша
             pixmap = QPixmap(page.size())
             pixmap.fill(Qt.GlobalColor.transparent)
             page.render(pixmap)
+            return True
         except Exception:      # noqa: BLE001 - одна страница не должна ломать запуск
-            LOG.exception("Не удалось прогреть страницу %s", key)
-        boot.set_progress(45 + int(50 * (index + 1) / total),
+            LOG.exception("Не удалось прогреть страницу %s", page_key)
+            return False
+
+    first_batch = warm_order[:1]
+    for index, page_key in enumerate(first_batch):
+        warm(page_key)
+        boot.set_progress(45 + int(45 * (index + 1) / len(first_batch)),
                           "Подготовка интерфейса")
 
     window.stack.setCurrentWidget(window.pages["home"])
-    window.setAttribute(Qt.WidgetAttribute.WA_DontShowOnScreen, False)
     boot.set_progress(100, "Готово")
-    # пока заставка гаснет, окно уже показано — приложение не должно закрыться
-    app.setQuitOnLastWindowClosed(False)
-    window.showMaximized()
+
+    # остальные страницы догреваем уже после запуска, по одной в простое
+    rest = warm_order[1:]
+
+    def warm_next() -> None:
+        if not rest:
+            return
+        # без переключения: пользователь продолжает видеть текущую страницу
+        warm(rest.pop(0), switch=False)
+        QTimer.singleShot(150, warm_next)
+
+    QTimer.singleShot(700, warm_next)
+    # заставка уходит, под ней уже готовое окно
+    window.raise_()
+    window.activateWindow()
     boot.finish()
-    app.setQuitOnLastWindowClosed(True)
     return app.exec()
