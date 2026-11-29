@@ -3,7 +3,7 @@
 ; правами администратора (манифест exe), поэтому ярлык ничего не требует.
 
 #define AppName "BlitzCustom"
-#define AppVersion "0.7gfix"
+#define AppVersion "0.7gfix2"
 #define AppExe "BlitzCustom.exe"
 
 [Setup]

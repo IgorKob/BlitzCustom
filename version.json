@@ -1,6 +1,6 @@
 {
-  "version": "0.7gfix",
-  "page": "https://github.com/IgorKob/BlitzCustom/releases/tag/v0.7gfix",
-  "installer": "https://github.com/IgorKob/BlitzCustom/releases/download/v0.7gfix/BlitzCustom-Setup-0.7gfix.exe",
-  "notes": "Исправления: шрифт заголовков, перелив логотипа, минимальный размер плиток 50%, новая система обновлений через version.json, плавная змейка."
+  "version": "0.7gfix2",
+  "page": "https://github.com/IgorKob/BlitzCustom/releases/tag/v0.7gfix2",
+  "installer": "https://github.com/IgorKob/BlitzCustom/releases/download/v0.7gfix2/BlitzCustom-Setup-0.7gfix2.exe",
+  "notes": "Поле змейки снова рисуется, перелив заголовка и логотипа, горизонтальная прокрутка списков, плитки от 50%."
 }

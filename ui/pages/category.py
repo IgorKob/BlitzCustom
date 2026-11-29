@@ -239,6 +239,8 @@ class CategoryPage(Page):
         self.scroll.setHorizontalScrollBarPolicy(
             Qt.ScrollBarPolicy.ScrollBarAsNeeded if horizontal
             else Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        # вертикальная полоса всегда на месте — сетка не «прыгает»
+        self.scroll.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOn)
 
     def _on_display_changed(self) -> None:
         self._apply_scroll_mode()
@@ -335,7 +337,14 @@ class CategoryPage(Page):
         except (TypeError, ValueError):
             scale = 1.0
         card_width = int(220 * max(0.5, min(2.0, scale)))
-        self.grid_host.setMinimumWidth(columns * (card_width + 10))
+        content_width = columns * (card_width + 10)
+        if bool(self.controller.settings.get("h_scroll", False)):
+            # фиксируем ширину содержимого, чтобы появился горизонтальный скролл
+            self.grid_host.setFixedWidth(content_width)
+            self.content.setMinimumWidth(content_width + 40)
+        else:
+            self.grid_host.setMinimumWidth(0)
+            self.grid_host.setMaximumWidth(16777215)
         self._visible_total = len(visible)
         self._update_notice(len(visible))
         self.more.setVisible(False)

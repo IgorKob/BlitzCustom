@@ -426,17 +426,30 @@ class Tagline(QWidget):
     def __init__(self, parent=None):
         super().__init__(parent)
         self.setFixedHeight(86)
+        self._phase = 0.0
+        self._anim = QTimer(self)
+        self._anim.setInterval(70)
+        self._anim.timeout.connect(self._tick)
+        self._anim.start()
         self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, True)
+
+    def _tick(self) -> None:
+        self._phase = (self._phase + 0.02) % 1.0
+        self.update()
 
     def paintEvent(self, event) -> None:
         painter = QPainter(self)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
         rect = QRectF(self.rect())
 
+        hue = 0.74 + 0.08 * self._phase
+        start_color = QColor.fromHsvF((hue + 0.06) % 1.0, 0.12, 1.0)
+        end_color = QColor.fromHsvF((hue - 0.02) % 1.0, 0.52, 0.99)
+
         title = QRectF(rect.x() + 6, rect.y() + 2, rect.width() - 12, 52)
         paint_gradient_text(painter, title, "Настрой игру под себя",
                             theme.display_font(30),
-                            QColor("#FFFFFF"), QColor("#A78BFA"),
+                            start_color, end_color,
                             glow=QColor(139, 92, 246, 120), align_center=False)
 
         painter.setFont(theme.font(9))
