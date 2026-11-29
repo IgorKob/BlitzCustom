@@ -672,13 +672,14 @@ class GameTile(QWidget):
         super().paintEvent(event)
         if self.game.running:
             return
+        # снимок готовим отдельным тактом: grab() внутри paintEvent опасен
         if self._snapshot is None or self._snapshot_for != self.size():
-            self._refresh_snapshot()
-        if self._snapshot is not None:
-            painter = QPainter(self)
-            pos = self.game.pos()
-            painter.drawPixmap(pos, self._snapshot)
-            painter.end()
+            self._snapshot_for = self.size()
+            QTimer.singleShot(0, self._refresh_snapshot)
+            return
+        painter = QPainter(self)
+        painter.drawPixmap(self.game.pos(), self._snapshot)
+        painter.end()
 
     def resizeEvent(self, event) -> None:
         super().resizeEvent(event)

@@ -60,16 +60,8 @@ class BootScreen(QWidget):
         if self._art.isNull():
             return None
         if self._art_scaled is None or self._art_for != self.size():
-            scaled = self._art.scaled(
+            self._art_scaled = self._art.scaled(
                 self.size(), Qt.AspectRatioMode.KeepAspectRatioByExpanding,
-                Qt.TransformationMode.SmoothTransformation)
-            # размытие через уменьшение и растяжение — быстро и мягко
-            small = scaled.scaled(max(1, scaled.width() // 18),
-                                  max(1, scaled.height() // 18),
-                                  Qt.AspectRatioMode.IgnoreAspectRatio,
-                                  Qt.TransformationMode.SmoothTransformation)
-            self._art_scaled = small.scaled(
-                scaled.size(), Qt.AspectRatioMode.IgnoreAspectRatio,
                 Qt.TransformationMode.SmoothTransformation)
             self._art_for = self.size()
         return self._art_scaled
@@ -128,17 +120,24 @@ class BootScreen(QWidget):
         painter.fillRect(rect, QColor(6, 3, 16))
         art = self._background()
         if art is not None:
-            painter.setOpacity(0.55)
+            painter.setOpacity(1.0)
             painter.drawPixmap(int((rect.width() - art.width()) / 2),
                                int((rect.height() - art.height()) / 2), art)
             painter.setOpacity(1.0)
 
         # затемнение и фиолетовая дымка
         shade = QLinearGradient(rect.topLeft(), rect.bottomLeft())
-        shade.setColorAt(0.0, QColor(8, 4, 20, 120))
-        shade.setColorAt(0.55, QColor(10, 5, 26, 190))
-        shade.setColorAt(1.0, QColor(7, 3, 18, 235))
+        shade.setColorAt(0.0, QColor(8, 4, 20, 40))
+        shade.setColorAt(0.45, QColor(10, 5, 26, 120))
+        shade.setColorAt(1.0, QColor(7, 3, 18, 200))
         painter.fillRect(rect, shade)
+
+        # мягкая подложка под блок с логотипом и прогрессом
+        halo = QRadialGradient(rect.center().x(), rect.center().y(),
+                               rect.width() * 0.34)
+        halo.setColorAt(0.0, QColor(8, 4, 22, 170))
+        halo.setColorAt(1.0, QColor(8, 4, 22, 0))
+        painter.fillRect(rect, halo)
 
         glow = QRadialGradient(rect.center().x(), rect.center().y() * 1.1,
                                rect.width() * 0.55)

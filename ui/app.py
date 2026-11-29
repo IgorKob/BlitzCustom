@@ -9,7 +9,7 @@ def run() -> int:
     from PySide6.QtGui import QPixmap
     from PySide6.QtWidgets import QApplication
 
-    from utils import APP_NAME, APP_VERSION, setup_logging
+    from utils import APP_NAME, APP_VERSION, LOG, setup_logging
 
     from .animations import MOTION
     from .controller import AppController
@@ -54,18 +54,24 @@ def run() -> int:
         page = window.pages.get(key)
         if page is None:
             continue
-        window.stack.setCurrentWidget(page)
-        app.processEvents()
-        # прогреваем отрисовку: после запуска страницы открываются из кэша
-        pixmap = QPixmap(page.size())
-        pixmap.fill(Qt.GlobalColor.transparent)
-        page.render(pixmap)
+        try:
+            window.stack.setCurrentWidget(page)
+            app.processEvents()
+            # прогреваем отрисовку: после запуска страницы открываются из кэша
+            pixmap = QPixmap(page.size())
+            pixmap.fill(Qt.GlobalColor.transparent)
+            page.render(pixmap)
+        except Exception:      # noqa: BLE001 - одна страница не должна ломать запуск
+            LOG.exception("Не удалось прогреть страницу %s", key)
         boot.set_progress(45 + int(50 * (index + 1) / total),
                           "Подготовка интерфейса")
 
     window.stack.setCurrentWidget(window.pages["home"])
     window.setAttribute(Qt.WidgetAttribute.WA_DontShowOnScreen, False)
     boot.set_progress(100, "Готово")
-    boot.finish()
+    # пока заставка гаснет, окно уже показано — приложение не должно закрыться
+    app.setQuitOnLastWindowClosed(False)
     window.showMaximized()
+    boot.finish()
+    app.setQuitOnLastWindowClosed(True)
     return app.exec()
