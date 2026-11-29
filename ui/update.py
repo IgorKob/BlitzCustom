@@ -52,8 +52,11 @@ class UpdateChecker(QObject):
     # ------------------------------------------------------------------
     def _from_manifest(self) -> dict | None:
         """Основной путь: version.json в репозитории (без лимитов API)."""
+        import time
+        # обходим кэш CDN: добавляем метку времени
+        url = f"{VERSION_URL}?t={int(time.time())}"
         request = urllib.request.Request(
-            VERSION_URL, headers={"User-Agent": "BlitzCustom", "Cache-Control": "no-cache"})
+            url, headers={"User-Agent": "BlitzCustom", "Cache-Control": "no-cache"})
         with urllib.request.urlopen(request, timeout=12) as response:
             data = json.loads(response.read().decode("utf-8"))
         return {
