@@ -39,38 +39,76 @@ class UpdateChecker(QObject):
     """Фоновая проверка последнего релиза."""
 
     found = Signal(dict)
+    failed = Signal(str)
 
     def check(self) -> None:
         threading.Thread(target=self._worker, daemon=True).start()
 
+    # ------------------------------------------------------------------
+    def _from_api(self) -> dict | None:
+        request = urllib.request.Request(
+            API_URL, headers={"User-Agent": "BlitzCustom",
+                              "Accept": "application/vnd.github+json"})
+        with urllib.request.urlopen(request, timeout=15) as response:
+            return json.loads(response.read().decode("utf-8"))
+
+    def _from_redirect(self) -> str | None:
+        """Запасной путь без API: узнаём тег по редиректу страницы релиза."""
+        url = "https://github.com/IgorKob/BlitzCustom/releases/latest"
+        request = urllib.request.Request(url, headers={"User-Agent": "BlitzCustom"})
+        with urllib.request.urlopen(request, timeout=15) as response:
+            final = response.geturl()
+        if "/tag/" in final:
+            return final.rsplit("/tag/", 1)[1].strip("/")
+        return None
+
     def _worker(self) -> None:
+        import logging
+        log = logging.getLogger("blitz")
+
+        data: dict | None = None
+        reason = ""
         try:
-            request = urllib.request.Request(
-                API_URL, headers={"User-Agent": "BlitzCustom",
-                                  "Accept": "application/vnd.github+json"})
-            with urllib.request.urlopen(request, timeout=15) as response:
-                data = json.loads(response.read().decode("utf-8"))
-        except Exception:
-            return
-        tag = str(data.get("tag_name") or "").lstrip("vV")
+            data = self._from_api()
+        except Exception as exc:      # noqa: BLE001 - попробуем запасной путь
+            reason = f"api: {exc}"
+            log.warning("Проверка обновлений через API не удалась: %s", exc)
+
+        if data is not None:
+            tag = str(data.get("tag_name") or "").lstrip("vV")
+            installer = ""
+            for asset in data.get("assets") or []:
+                if str(asset.get("name", "")).lower().endswith(".exe"):
+                    installer = str(asset.get("browser_download_url", ""))
+                    break
+            notes = str(data.get("body") or "")[:600]
+            page = str(data.get("html_url") or "")
+        else:
+            try:
+                tag = self._from_redirect()
+            except Exception as exc:   # noqa: BLE001 - сеть недоступна
+                self.failed.emit(f"нет связи с GitHub ({reason or exc})")
+                return
+            if not tag:
+                self.failed.emit("не удалось определить последнюю версию")
+                return
+            installer = ("https://github.com/IgorKob/BlitzCustom/releases/download/"
+                         f"{tag}/BlitzCustom-Setup-{tag}.exe")
+            notes = ""
+            page = f"https://github.com/IgorKob/BlitzCustom/releases/tag/{tag}"
+
         if not tag:
+            self.failed.emit("GitHub не вернул версию релиза")
             return
         if _version_tuple(tag) <= _version_tuple(utils.APP_VERSION):
+            self.failed.emit(f"установлена актуальная версия {utils.APP_VERSION}")
             return
-        installer = ""
-        for asset in data.get("assets") or []:
-            name = str(asset.get("name", ""))
-            if name.lower().endswith(".exe"):
-                installer = str(asset.get("browser_download_url", ""))
-                break
         if not installer:
+            self.failed.emit("в релизе нет файла установщика")
             return
-        self.found.emit({
-            "version": tag,
-            "notes": str(data.get("body") or "")[:600],
-            "url": installer,
-            "page": str(data.get("html_url") or ""),
-        })
+        log.info("Доступно обновление: %s -> %s", utils.APP_VERSION, tag)
+        self.found.emit({"version": tag, "notes": notes, "url": installer,
+                         "page": page})
 
 
 # --------------------------------------------------------------------------

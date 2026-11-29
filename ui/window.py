@@ -747,7 +747,15 @@ class MainWindow(QMainWindow):
         from .update import UpdateChecker
         self._updater = UpdateChecker(self)
         self._updater.found.connect(self._on_update_found)
+        self._updater.failed.connect(self._on_update_failed)
         self._updater.check()
+        if force:
+            self.show_toast("Проверяю обновления…", "info")
+
+    def _on_update_failed(self, reason: str) -> None:
+        import logging
+        logging.getLogger("blitz").info("Обновления: %s", reason)
+        self.show_toast(f"Обновления: {reason}", "info")
 
     def _on_update_found(self, info: dict) -> None:
         import tempfile
