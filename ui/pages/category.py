@@ -310,10 +310,31 @@ class CategoryPage(Page):
         self._schedule_thumbs()
         self.grid_host.update()
 
+    def _update_more_button(self) -> None:
+        """Показывает кнопку догрузки, если есть что показывать."""
+        total = len(getattr(self, "_entries", []))
+        left = max(0, total - len(self._cards))
+        paged = str(self.controller.settings.get("list_mode", "infinite")) == "paged"
+        visible = paged and left > 0
+        self.more.setVisible(visible)
+        if visible:
+            self.more.setText(f"Показать ещё ({left})")
+
     def _schedule_thumbs(self) -> None:
-        """Подгружает миниатюры порциями, чтобы не блокировать интерфейс."""
-        for index, card in enumerate(self._cards):
-            QTimer.singleShot(20 + index * 25, card.load_thumb)
+        """Подгружает миниатюры по одной пачкой таймеров — меньше нагрузки."""
+        pending = list(self._cards)
+
+        def next_batch() -> None:
+            for card in pending[:8]:
+                try:
+                    card.load_thumb()
+                except RuntimeError:
+                    pass
+            del pending[:8]
+            if pending:
+                QTimer.singleShot(45, next_batch)
+
+        QTimer.singleShot(30, next_batch)
 
     def _update_notice(self, count: int) -> None:
         total = len(self.controller.images_in(self.key))

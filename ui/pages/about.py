@@ -6,7 +6,7 @@ import json
 import threading
 import urllib.request
 
-from PySide6.QtCore import QTimer
+from PySide6.QtCore import Signal
 from PySide6.QtWidgets import QLabel, QVBoxLayout, QWidget
 
 from .. import theme
@@ -58,6 +58,8 @@ def _clean_notes(body: str) -> list[str]:
 
 
 class AboutPage(Page):
+    releases_ready = Signal(list)
+    releases_failed = Signal()
     def __init__(self, controller, window):
         super().__init__(controller, window, title="О программе",
                          subtitle="Версия, изменения и совместимость")
@@ -77,10 +79,9 @@ class AboutPage(Page):
             with urllib.request.urlopen(request, timeout=12) as response:
                 releases = json.loads(response.read().decode("utf-8"))
         except Exception:
-            QTimer.singleShot(0, lambda: self._status.setText(
-                "Нет связи с GitHub — показаны встроенные изменения"))
+            self.releases_failed.emit()
             return
-        QTimer.singleShot(0, lambda: self._fill_releases(releases))
+        self.releases_ready.emit(releases)
 
     def _fill_releases(self, releases: list) -> None:
         if not releases:
@@ -173,7 +174,11 @@ class AboutPage(Page):
                 fallback_layout.addWidget(line)
                 self._fallback_widgets.append(line)
         self.add(changelog)
-        QTimer.singleShot(200, self._load_releases)
+        self.releases_ready.connect(self._fill_releases)
+        self.releases_failed.connect(
+            lambda: self._status.setText(
+                "Нет связи с GitHub — показаны встроенные изменения"))
+        self._load_releases()
 
         compatible = GlassPanel(self, radius=theme.RADIUS_PANEL)
         column = QVBoxLayout(compatible)

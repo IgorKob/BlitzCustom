@@ -76,6 +76,20 @@ class SettingsPage(Page):
         controller.scan_finished.connect(self.refresh)
 
     def _build(self) -> None:
+        # кнопка применения настроек: активна, только если что-то меняли
+        apply_row = QWidget()
+        apply_row.setStyleSheet("background: transparent;")
+        apply_layout = QHBoxLayout(apply_row)
+        apply_layout.setContentsMargins(0, 0, 0, 0)
+        apply_layout.addStretch(1)
+        self.apply_button = GhostButton("Применить изменения", apply_row,
+                                        icon="check", height=38)
+        self.apply_button.setEnabled(False)
+        self.apply_button.clicked.connect(self._apply_settings)
+        apply_layout.addWidget(self.apply_button)
+        self.add(apply_row, animate=False)
+        self._dirty = False
+
         # --- игра ---
         game_section = _Section(self, "Игра", "Папка, где находится tanksblitz.exe")
         self.path_edit = QLineEdit(self)
@@ -150,13 +164,13 @@ class SettingsPage(Page):
         self.list_mode_box.setMaximumWidth(380)
         self.list_mode_box.addItem("Бесконечный скролл", "infinite")
         self.list_mode_box.addItem("Порциями с кнопкой «Показать ещё»", "paged")
-        self.list_mode_box.currentIndexChanged.connect(self._save_display)
+        self.list_mode_box.currentIndexChanged.connect(self._mark_dirty)
         display.row("Режим списка", self.list_mode_box)
 
         self.tile_slider = QSlider(Qt.Orientation.Horizontal, self)
         self.tile_slider.setRange(80, 150)
         self.tile_slider.setValue(100)
-        self.tile_slider.valueChanged.connect(self._save_display)
+        self.tile_slider.valueChanged.connect(self._mark_dirty)
         self.tile_hint = QLabel("100 %")
         self.tile_hint.setFont(theme.font(8))
         self.tile_hint.setStyleSheet(f"color: {theme.C_TEXT_MUTED};")
@@ -177,7 +191,7 @@ class SettingsPage(Page):
         self.crop_box.setMaximumWidth(380)
         for key, label in CROP_MODES:
             self.crop_box.addItem(label, key)
-        self.crop_box.currentIndexChanged.connect(self._save_processing)
+        self.crop_box.currentIndexChanged.connect(self._mark_dirty)
         processing.row("Режим подгонки", self.crop_box)
 
         self.quality_box = QComboBox(self)
@@ -185,7 +199,7 @@ class SettingsPage(Page):
         self.quality_box.setMaximumWidth(380)
         for key, label in QUALITY:
             self.quality_box.addItem(label, key)
-        self.quality_box.currentIndexChanged.connect(self._save_processing)
+        self.quality_box.currentIndexChanged.connect(self._mark_dirty)
         processing.row("Качество WebP", self.quality_box)
 
         self.backup_check = QCheckBox("Создавать резервную копию перед первой заменой", self)
@@ -381,6 +395,26 @@ class SettingsPage(Page):
         self._check_process.started.connect(
             lambda: self.check_result.setText("Запуск прошёл успешно"))
         self._check_process.start(raw, [])
+
+    def _mark_dirty(self, *_args) -> None:
+        self._dirty = True
+        if hasattr(self, "apply_button"):
+            self.apply_button.setEnabled(True)
+
+    def _apply_settings(self) -> None:
+        """Сохраняет настройки и сбрасывает признак изменений."""
+        for name in ("_save_processing", "_save_sounds", "_save_animation",
+                     "_save_display", "_save_experimental", "_save_auto_play"):
+            handler = getattr(self, name, None)
+            if callable(handler):
+                try:
+                    handler()
+                except Exception:      # noqa: BLE001 - одна настройка не должна мешать
+                    pass
+        self.controller.settings.save()
+        self._dirty = False
+        self.apply_button.setEnabled(False)
+        self.window.show_toast("Настройки применены", "ok")
 
     def _save_display(self) -> None:
         mode = self.list_mode_box.currentData() or "infinite"
